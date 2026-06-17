@@ -1,0 +1,23 @@
+# WissenQuant 因子配置
+# 基于 Qlib Alpha158 因子体系
+
+factor_set:
+  name: Alpha158
+  description: "158个标准化Alpha因子"
+
+custom_factors:
+  - name: momentum_20d
+    expression: "Ref($close, -1) / Ref($close, -20) - 1"
+    desc: "20日动量因子"
+  - name: volatility_20d
+    expression: "Std($close / Ref($close, 1) - 1, 20)"
+    desc: "20日波动率因子"
+  - name: volume_ratio_5d
+    expression: "Mean($volume, 5) / Mean($volume, 20)"
+    desc: "5日相对20日成交量比"
+  - name: turnover_ma
+    expression: "$turnover / Mean($turnover, 20)"
+    desc: "换手率相对均线"
+  - name: rsi_14d
+    expression: "100 - 100 / (1 + Mean(Abs($close - Ref($close, 1)), 14) / Mean(Max($close - Ref($close, 1), 0), 14))"
+    desc: "14日RSI因子"

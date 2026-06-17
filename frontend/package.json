@@ -1,0 +1,40 @@
+{
+  "name": "wissenquant",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --fix",
+    "format": "prettier --write src/",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "vue": "^3.4.38",
+    "vue-router": "^4.4.3",
+    "pinia": "^2.2.2",
+    "element-plus": "^2.8.3",
+    "@element-plus/icons-vue": "^2.3.1",
+    "echarts": "^5.5.1",
+    "vue-echarts": "^7.0.3",
+    "lightweight-charts": "^4.1.4",
+    "monaco-editor": "^0.50.0",
+    "@monaco-editor/loader": "^1.4.0",
+    "axios": "^1.7.5",
+    "dayjs": "^1.11.12"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.1.2",
+    "vue-tsc": "^2.0.29",
+    "vite": "^5.4.2",
+    "typescript": "^5.5.4",
+    "eslint": "^9.9.0",
+    "prettier": "^3.3.3",
+    "sass": "^1.77.8",
+    "vitest": "^2.0.5",
+    "@vue/test-utils": "^2.4.6"
+  }
+}

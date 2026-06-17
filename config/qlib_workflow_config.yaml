@@ -1,0 +1,72 @@
+# Qlib 工作流配置模板
+# 用于模型训练和回测
+
+qlib:
+  provider_uri: "D:/VS Code Creation/qlib/qlib/work/data/qlib_bin"
+  region: cn
+
+dataset:
+  class: DatasetH
+  module_path: qlib.data.dataset
+  kwargs:
+    handler:
+      class: Alpha158
+      module_path: qlib.contrib.data.handler
+      kwargs:
+        start_time: "2010-01-01"
+        end_time: "2024-12-31"
+        fit_start_time: "2010-01-01"
+        fit_end_time: "2021-12-31"
+        instruments: csi300
+        infer_processors: []
+        learn_processors:
+          - class: DropnaLabel
+          - class: CSRankNorm
+            kwargs:
+              fields_group: feature
+    segments:
+      train: ["2010-01-01", "2021-12-31"]
+      valid: ["2022-01-01", "2022-12-31"]
+      test:  ["2023-01-01", "2024-12-31"]
+
+model:
+  lightgbm:
+    class: LGBModel
+    module_path: qlib.contrib.model.gbdt
+    kwargs:
+      loss: mse
+      colsample_bytree: 0.8
+      learning_rate: 0.05
+      subsample: 0.8
+      lambda_l1: 200
+      lambda_l2: 200
+      max_depth: 8
+      num_leaves: 128
+      num_threads: 4
+      early_stopping_rounds: 50
+      num_boost_round: 500
+
+  gru:
+    class: GRU
+    module_path: qlib.contrib.model.pytorch_gru
+    kwargs:
+      d_feat: 158
+      hidden_size: 64
+      num_layers: 2
+      dropout: 0.2
+      n_epochs: 200
+      lr: 0.001
+      early_stop: 20
+      batch_size: 2000
+
+backtest:
+  start_time: "2023-01-01"
+  end_time: "2024-12-31"
+  account: 1000000
+  benchmark: SH000300
+  exchange_kwargs:
+    limit_threshold: 0.095
+    deal_price: close
+    open_cost: 0.0005
+    close_cost: 0.0015
+    min_cost: 5

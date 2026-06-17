@@ -1,0 +1,65 @@
+# ============================================================
+# WissenQuant Docker Compose 部署 (可选, GPU推荐)
+# 用法: docker compose up -d
+# ============================================================
+
+version: '3.8'
+
+services:
+  # ─── Kronos ML 推理服务 (需要 NVIDIA GPU) ───
+  kronos:
+    build:
+      context: .
+      dockerfile: Dockerfile.kronos
+    container_name: wissenquant-kronos
+    ports:
+      - "8101:8101"
+    volumes:
+      - ./models:/app/models:ro
+    environment:
+      - HF_ENDPOINT=https://hf-mirror.com
+      - KRONOS_SERVICE_PORT=8101
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ─── FastAPI 后端 ───
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.backend
+    container_name: wissenquant-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+    environment:
+      - KRONOS_URL=http://kronos:8101
+      - QLIB_ROOT=/app/qlib
+    depends_on:
+      kronos:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Vue3 前端 ───
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+    container_name: wissenquant-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

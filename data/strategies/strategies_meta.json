@@ -1,0 +1,26 @@
+[
+  {
+    "id": "8524c76d",
+    "description": "基于双均线交叉的量化策略",
+    "platform": "python",
+    "created_at": "2026-06-03T07:49:56.297473"
+  },
+  {
+    "id": "6d306e5f",
+    "description": "基于双均线交叉的量化策略",
+    "platform": "python",
+    "created_at": "2026-06-03T07:36:53.006527"
+  },
+  {
+    "id": "7f4e5fce",
+    "description": "基于双均线交叉的量化策略",
+    "platform": "python",
+    "created_at": "2026-06-03T07:35:22.485214"
+  },
+  {
+    "id": "ba970134",
+    "description": "基于双均线交叉的量化策略",
+    "platform": "python",
+    "created_at": "2026-06-03T07:22:17.800288"
+  }
+]
