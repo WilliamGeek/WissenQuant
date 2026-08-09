@@ -54,13 +54,8 @@ async function handleSearch(query: string, cb: (results: StockOption[]) => void)
 async function handleSelect(item: StockOption) {
   if (!item?.code) return
   keyword.value = `${item.code} ${item.name}`
-  try {
-    await chartStore.loadKline(item.code)
-    await chartStore.loadQuote(item.code)
-    emit('selected', item.code)
-  } catch {
-    ElMessage.error('加载股票数据失败')
-  }
+  // 只 emit 事件，由父组件统一处理数据加载
+  emit('selected', item.code)
 }
 
 defineExpose({ keyword })

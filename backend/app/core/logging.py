@@ -2,6 +2,7 @@
 
 import logging
 import sys
+import os
 
 
 def setup_logging():
@@ -11,13 +12,21 @@ def setup_logging():
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(fmt)
+    # 控制台 handler
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(fmt)
+
+    # 文件 handler
+    log_dir = os.path.join(os.path.dirname(__file__), "..", "..", "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    file_handler = logging.FileHandler(os.path.join(log_dir, "app.log"), encoding="utf-8")
+    file_handler.setFormatter(fmt)
 
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.handlers.clear()
-    root.addHandler(handler)
+    root.addHandler(console_handler)
+    root.addHandler(file_handler)
 
     # 抑制过于嘈杂的第三方日志
     logging.getLogger("httpx").setLevel(logging.WARNING)

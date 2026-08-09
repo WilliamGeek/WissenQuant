@@ -5,7 +5,7 @@ export function formatAmount(value: number, decimals = 2): string {
   return value.toFixed(decimals)
 }
 
-/** 格式化百分比 */
+/** 格式化百分比 (将小数转为百分比显示，如 0.15 → +15.00%) */
 export function formatPercent(value: number, decimals = 2): string {
   const sign = value >= 0 ? '+' : ''
   return `${sign}${(value * 100).toFixed(decimals)}%`

@@ -5,7 +5,7 @@ echo  WissenQuant 开发环境启动
 echo =============================================
 
 echo 启动后端服务 (FastAPI)...
-start "WissenQuant-Backend" cmd /c "cd /d F:\WissenQuant\backend && call f:\uv\Scripts\activate.bat && uvicorn main:app --host 127.0.0.1 --port 8000 --reload"
+start "WissenQuant-Backend" cmd /c "cd /d F:\WissenQuant\backend && call F:\uv\envs\WissenQuant\Scripts\activate.bat && uvicorn main:app --host 127.0.0.1 --port 8000 --reload"
 
 echo 等待后端启动...
 timeout /t 3 /nobreak >nul

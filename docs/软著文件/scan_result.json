@@ -1,0 +1,51 @@
+﻿{
+    "project_path":  "F:\\WissenQuant",
+    "project_name":  "WissenQuant",
+    "api_modules":  [
+
+                    ],
+    "scan_time":  "2026-07-03 19:05:50",
+    "tech_stack":  {
+                       "frontend_deps":  {
+                                             "vue":  "^3.4.38",
+                                             "vue-router":  "^4.4.3",
+                                             "echarts":  "^5.5.1",
+                                             "dayjs":  "^1.11.12",
+                                             "lightweight-charts":  "^4.1.4",
+                                             "monaco-editor":  "^0.50.0",
+                                             "pinia":  "^2.2.2",
+                                             "element-plus":  "^2.8.3",
+                                             "axios":  "^1.7.5",
+                                             "@element-plus/icons-vue":  "^2.3.1",
+                                             "@monaco-editor/loader":  "^1.4.0",
+                                             "vue-echarts":  "^7.0.3"
+                                         },
+                       "backend_deps":  null,
+                       "frontend_name":  "wissenquant",
+                       "frontend_version":  "1.0.0"
+                   },
+    "docs":  {
+                 "doc_files":  [
+                                   "strategy-converter-proposal.md",
+                                   "开发思路流程图文档.md",
+                                   "性能测试报告.md",
+                                   "数据字典与接口说明.md",
+                                   "数据集成方案文档.md",
+                                   "环境依赖文档.md",
+                                   "路径文档.md",
+                                   "项目开发维护指南.md"
+                               ],
+                 "readme_length":  14462,
+                 "readme_exists":  true
+             },
+    "code_stats":  {
+                       "frontend_lines":  13812,
+                       "frontend_files":  96,
+                       "backend_files":  54,
+                       "total_lines":  22527,
+                       "backend_lines":  8715
+                   },
+    "pages":  [
+
+              ]
+}

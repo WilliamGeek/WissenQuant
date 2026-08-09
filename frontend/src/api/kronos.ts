@@ -63,6 +63,7 @@ export function predictStock(
     pred_len?: number
     T?: number
     top_p?: number
+    sample_count?: number
     freq?: string
     adjust?: string
   } = {}

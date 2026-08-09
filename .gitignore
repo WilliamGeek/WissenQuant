@@ -35,6 +35,10 @@ data/reports/*
 !data/reports/.gitkeep
 data/models/*
 !data/models/.gitkeep
+data/stockdb/
+*.ldb
+*.pyd
+*.exe
 
 # Logs
 *.log

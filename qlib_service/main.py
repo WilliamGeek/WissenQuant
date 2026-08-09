@@ -41,6 +41,9 @@ def _try_qlib_init():
     """尝试初始化 qlib 框架"""
     global _qlib_initialized, _qlib_init_error
     try:
+        # 允许 MLflow 使用文件系统后端（新版 MLflow 默认弃用 ./mlruns）
+        os.environ["MLFLOW_ALLOW_FILE_STORE"] = "true"
+
         import qlib
         from qlib.config import REG_CN
 
@@ -344,105 +347,203 @@ async def evaluate_model(training_id: str):
 
 @app.get("/factors/list")
 async def list_factors():
-    """获取 Alpha158 因子列表"""
+    """获取 Alpha158 因子列表（完整158个因子，含分类和注释）"""
     factors = [
-        {"name": "KMID", "formula": "(close-open)/low"},
-        {"name": "KLEN", "formula": "(high-low)/low"},
-        {"name": "KMID2", "formula": "(close-open)/(high-low+1e-12)"},
-        {"name": "KUP", "formula": "(high-Greater(open,close))/low"},
-        {"name": "KUP2", "formula": "(high-Greater(open,close))/(high-low+1e-12)"},
-        {"name": "KLOW", "formula": "(Less(open,close)-low)/low"},
-        {"name": "KLOW2", "formula": "(Less(open,close)-low)/(high-low+1e-12)"},
-        {"name": "KSFT2", "formula": "(2*close-high-low)/(high-low+1e-12)"},
-        {"name": "OPEN0", "formula": "open/close"},
-        {"name": "HIGH0", "formula": "high/close"},
-        {"name": "LOW0", "formula": "low/close"},
-        {"name": "VWAP0", "formula": "amount/volume/1000"},
-        {"name": "ROC5", "formula": "Ref(close,5)/close"},
-        {"name": "ROC10", "formula": "Ref(close,10)/close"},
-        {"name": "ROC20", "formula": "Ref(close,20)/close"},
-        {"name": "ROC30", "formula": "Ref(close,30)/close"},
-        {"name": "ROC60", "formula": "Ref(close,60)/close"},
-        {"name": "MA5", "formula": "Mean(close,5)/close"},
-        {"name": "MA10", "formula": "Mean(close,10)/close"},
-        {"name": "MA20", "formula": "Mean(close,20)/close"},
-        {"name": "MA30", "formula": "Mean(close,30)/close"},
-        {"name": "MA60", "formula": "Mean(close,60)/close"},
-        {"name": "STD5", "formula": "Std(close,5)/close"},
-        {"name": "STD10", "formula": "Std(close,10)/close"},
-        {"name": "STD20", "formula": "Std(close,20)/close"},
-        {"name": "STD30", "formula": "Std(close,30)/close"},
-        {"name": "STD60", "formula": "Std(close,60)/close"},
-        {"name": "BETA5", "formula": "Beta(close,Ref(close,1),5)"},
-        {"name": "BETA10", "formula": "Beta(close,Ref(close,1),10)"},
-        {"name": "BETA20", "formula": "Beta(close,Ref(close,1),20)"},
-        {"name": "BETA30", "formula": "Beta(close,Ref(close,1),30)"},
-        {"name": "BETA60", "formula": "Beta(close,Ref(close,1),60)"},
-        {"name": "RSQR5", "formula": "Rsqr(close,Ref(close,1),5)"},
-        {"name": "RSQR10", "formula": "Rsqr(close,Ref(close,1),10)"},
-        {"name": "RSQR20", "formula": "Rsqr(close,Ref(close,1),20)"},
-        {"name": "RSQR30", "formula": "Rsqr(close,Ref(close,1),30)"},
-        {"name": "RSQR60", "formula": "Rsqr(close,Ref(close,1),60)"},
-        {"name": "RSV5", "formula": "Rsv(5)"},
-        {"name": "RSV10", "formula": "Rsv(10)"},
-        {"name": "RSV20", "formula": "Rsv(20)"},
-        {"name": "RSV30", "formula": "Rsv(30)"},
-        {"name": "RSV60", "formula": "Rsv(60)"},
-        {"name": "IMAX5", "formula": "IMax(high,5)/close"},
-        {"name": "IMAX10", "formula": "IMax(high,10)/close"},
-        {"name": "IMAX20", "formula": "IMax(high,20)/close"},
-        {"name": "IMAX30", "formula": "IMax(high,30)/close"},
-        {"name": "IMAX60", "formula": "IMax(high,60)/close"},
-        {"name": "IMIN5", "formula": "IMin(low,5)/close"},
-        {"name": "IMIN10", "formula": "IMin(low,10)/close"},
-        {"name": "IMIN20", "formula": "IMin(low,20)/close"},
-        {"name": "IMIN30", "formula": "IMin(low,30)/close"},
-        {"name": "IMIN60", "formula": "IMin(low,60)/close"},
-        {"name": "IMXD5", "formula": "(IMax(high,5)-IMin(low,5))/close"},
-        {"name": "IMXD10", "formula": "(IMax(high,10)-IMin(low,10))/close"},
-        {"name": "IMXD20", "formula": "(IMax(high,20)-IMin(low,20))/close"},
-        {"name": "IMXD30", "formula": "(IMax(high,30)-IMin(low,30))/close"},
-        {"name": "IMXD60", "formula": "(IMax(high,60)-IMin(low,60))/close"},
-        {"name": "CORR5", "formula": "Corr(close,Log(volume+1),5)"},
-        {"name": "CORR10", "formula": "Corr(close,Log(volume+1),10)"},
-        {"name": "CORR20", "formula": "Corr(close,Log(volume+1),20)"},
-        {"name": "CORR30", "formula": "Corr(close,Log(volume+1),30)"},
-        {"name": "CORR60", "formula": "Corr(close,Log(volume+1),60)"},
-        {"name": "CORD5", "formula": "Cord(close,Log(volume+1),5)"},
-        {"name": "CORD10", "formula": "Cord(close,Log(volume+1),10)"},
-        {"name": "CORD20", "formula": "Cord(close,Log(volume+1),20)"},
-        {"name": "CORD30", "formula": "Cord(close,Log(volume+1),30)"},
-        {"name": "CORD60", "formula": "Cord(close,Log(volume+1),60)"},
-        {"name": "CNTP5", "formula": "Mean(close>Ref(close,1),5)"},
-        {"name": "CNTP10", "formula": "Mean(close>Ref(close,1),10)"},
-        {"name": "CNTP20", "formula": "Mean(close>Ref(close,1),20)"},
-        {"name": "CNTP30", "formula": "Mean(close>Ref(close,1),30)"},
-        {"name": "CNTP60", "formula": "Mean(close>Ref(close,1),60)"},
-        {"name": "CNTN5", "formula": "Mean(close<Ref(close,1),5)"},
-        {"name": "CNTN10", "formula": "Mean(close<Ref(close,1),10)"},
-        {"name": "CNTN20", "formula": "Mean(close<Ref(close,1),20)"},
-        {"name": "CNTN30", "formula": "Mean(close<Ref(close,1),30)"},
-        {"name": "CNTN60", "formula": "Mean(close<Ref(close,1),60)"},
-        {"name": "CNTD5", "formula": "CNTP5-CNTN5"},
-        {"name": "CNTD10", "formula": "CNTP10-CNTN10"},
-        {"name": "CNTD20", "formula": "CNTP20-CNTN20"},
-        {"name": "CNTD30", "formula": "CNTP30-CNTN30"},
-        {"name": "CNTD60", "formula": "CNTP60-CNTN60"},
-        {"name": "SUMP5", "formula": "Sum(Max(close-Ref(close,1),0),5)/Sum(Abs(close-Ref(close,1)),5)"},
-        {"name": "SUMN5", "formula": "Sum(Max(Ref(close,1)-close,0),5)/Sum(Abs(close-Ref(close,1)),5)"},
-        {"name": "SUMD5", "formula": "SUMP5-SUMN5"},
-        {"name": "VMA5", "formula": "Mean(volume,5)/(Mean(volume,60)+1e-12)"},
-        {"name": "VMA10", "formula": "Mean(volume,10)/(Mean(volume,60)+1e-12)"},
-        {"name": "VMA20", "formula": "Mean(volume,20)/(Mean(volume,60)+1e-12)"},
-        {"name": "VSTD5", "formula": "Std(volume,5)/(Mean(volume,60)+1e-12)"},
-        {"name": "VSTD10", "formula": "Std(volume,10)/(Mean(volume,60)+1e-12)"},
-        {"name": "VSTD20", "formula": "Std(volume,20)/(Mean(volume,60)+1e-12)"},
-        {"name": "WVMA5", "formula": "Std(Abs(close/Ref(close,1)-1)*volume,5)/Mean(Abs(close/Ref(close,1)-1)*volume,5)"},
-        {"name": "WVMA10", "formula": "Std(Abs(close/Ref(close,1)-1)*volume,10)/Mean(Abs(close/Ref(close,1)-1)*volume,10)"},
-        {"name": "WVMA20", "formula": "Std(Abs(close/Ref(close,1)-1)*volume,20)/Mean(Abs(close/Ref(close,1)-1)*volume,20)"},
-        {"name": "VSUMP5", "formula": "Sum(Max(volume-Ref(volume,1),0),5)/Sum(Abs(volume-Ref(volume,1)),5)"},
-        {"name": "VSUMN5", "formula": "Sum(Max(Ref(volume,1)-volume,0),5)/Sum(Abs(volume-Ref(volume,1)),5)"},
-        {"name": "VSUMD5", "formula": "VSUMP5-VSUMN5"},
+        # ── K线形态因子 (9个) ──
+        {"name": "KMID", "formula": "($close-$open)/$open", "category": "K线形态", "description": "K线中间价变化率，反映当日价格重心相对于开盘价的偏移程度"},
+        {"name": "KLEN", "formula": "($high-$low)/$open", "category": "K线形态", "description": "K线实体长度变化率，衡量当日价格波动幅度"},
+        {"name": "KMID2", "formula": "($close-$open)/($high-$low+1e-12)", "category": "K线形态", "description": "K线中间价占比，衡量收盘价在最高最低价区间中的相对位置"},
+        {"name": "KUP", "formula": "($high-Greater($open,$close))/$open", "category": "K线形态", "description": "上影线变化率，反映上方抛压强度"},
+        {"name": "KUP2", "formula": "($high-Greater($open,$close))/($high-$low+1e-12)", "category": "K线形态", "description": "上影线占比，上影线长度占整个K线幅度的比例"},
+        {"name": "KLOW", "formula": "(Less($open,$close)-$low)/$open", "category": "K线形态", "description": "下影线变化率，反映下方支撑力度"},
+        {"name": "KLOW2", "formula": "(Less($open,$close)-$low)/($high-$low+1e-12)", "category": "K线形态", "description": "下影线占比，下影线长度占整个K线幅度的比例"},
+        {"name": "KSFT", "formula": "(2*$close-$high-$low)/$open", "category": "K线形态", "description": "K线偏移量，衡量收盘价相对于最高最低价的偏移程度"},
+        {"name": "KSFT2", "formula": "(2*$close-$high-$low)/($high-$low+1e-12)", "category": "K线形态", "description": "K线偏移占比，收盘价在最高最低价区间中的相对位置"},
+
+        # ── 价格因子 (4个) ──
+        {"name": "OPEN0", "formula": "$open/$close", "category": "价格因子", "description": "开盘价与收盘价的比值，反映开盘相对于收盘的价格水平"},
+        {"name": "HIGH0", "formula": "$high/$close", "category": "价格因子", "description": "最高价与收盘价的比值，反映日内高点相对于收盘价的偏离"},
+        {"name": "LOW0", "formula": "$low/$close", "category": "价格因子", "description": "最低价与收盘价的比值，反映日内低点相对于收盘价的偏离"},
+        {"name": "VWAP0", "formula": "$vwap/$close", "category": "价格因子", "description": "成交量加权平均价与收盘价的比值，衡量成交密集区相对于收盘价的位置"},
+
+        # ── 动量因子 (5个) ──
+        {"name": "ROC5", "formula": "Ref($close,5)/$close", "category": "动量因子", "description": "5日价格变化率，衡量短期价格动量"},
+        {"name": "ROC10", "formula": "Ref($close,10)/$close", "category": "动量因子", "description": "10日价格变化率，衡量中短期价格动量"},
+        {"name": "ROC20", "formula": "Ref($close,20)/$close", "category": "动量因子", "description": "20日价格变化率，衡量中期价格动量"},
+        {"name": "ROC30", "formula": "Ref($close,30)/$close", "category": "动量因子", "description": "30日价格变化率，衡量中长期价格动量"},
+        {"name": "ROC60", "formula": "Ref($close,60)/$close", "category": "动量因子", "description": "60日价格变化率，衡量长期价格动量"},
+
+        # ── 均线因子 (5个) ──
+        {"name": "MA5", "formula": "Mean($close,5)/$close", "category": "均线因子", "description": "5日简单移动平均与收盘价的比值，反映短期趋势"},
+        {"name": "MA10", "formula": "Mean($close,10)/$close", "category": "均线因子", "description": "10日简单移动平均与收盘价的比值，反映中短期趋势"},
+        {"name": "MA20", "formula": "Mean($close,20)/$close", "category": "均线因子", "description": "20日简单移动平均与收盘价的比值，反映中期趋势"},
+        {"name": "MA30", "formula": "Mean($close,30)/$close", "category": "均线因子", "description": "30日简单移动平均与收盘价的比值，反映中长期趋势"},
+        {"name": "MA60", "formula": "Mean($close,60)/$close", "category": "均线因子", "description": "60日简单移动平均与收盘价的比值，反映长期趋势"},
+
+        # ── 波动率因子 (5个) ──
+        {"name": "STD5", "formula": "Std($close,5)/$close", "category": "波动率因子", "description": "5日价格标准差与收盘价的比值，衡量短期波动性"},
+        {"name": "STD10", "formula": "Std($close,10)/$close", "category": "波动率因子", "description": "10日价格标准差与收盘价的比值，衡量中短期波动性"},
+        {"name": "STD20", "formula": "Std($close,20)/$close", "category": "波动率因子", "description": "20日价格标准差与收盘价的比值，衡量中期波动性"},
+        {"name": "STD30", "formula": "Std($close,30)/$close", "category": "波动率因子", "description": "30日价格标准差与收盘价的比值，衡量中长期波动性"},
+        {"name": "STD60", "formula": "Std($close,60)/$close", "category": "波动率因子", "description": "60日价格标准差与收盘价的比值，衡量长期波动性"},
+
+        # ── 趋势因子 (10个) ──
+        {"name": "BETA5", "formula": "Slope($close,5)/$close", "category": "趋势因子", "description": "5日线性回归斜率与收盘价的比值，衡量短期价格趋势强度"},
+        {"name": "BETA10", "formula": "Slope($close,10)/$close", "category": "趋势因子", "description": "10日线性回归斜率与收盘价的比值，衡量中短期价格趋势强度"},
+        {"name": "BETA20", "formula": "Slope($close,20)/$close", "category": "趋势因子", "description": "20日线性回归斜率与收盘价的比值，衡量中期价格趋势强度"},
+        {"name": "BETA30", "formula": "Slope($close,30)/$close", "category": "趋势因子", "description": "30日线性回归斜率与收盘价的比值，衡量中长期价格趋势强度"},
+        {"name": "BETA60", "formula": "Slope($close,60)/$close", "category": "趋势因子", "description": "60日线性回归斜率与收盘价的比值，衡量长期价格趋势强度"},
+        {"name": "RSQR5", "formula": "Rsquare($close,5)", "category": "趋势因子", "description": "5日线性回归R²，衡量短期价格趋势的线性程度"},
+        {"name": "RSQR10", "formula": "Rsquare($close,10)", "category": "趋势因子", "description": "10日线性回归R²，衡量中短期价格趋势的线性程度"},
+        {"name": "RSQR20", "formula": "Rsquare($close,20)", "category": "趋势因子", "description": "20日线性回归R²，衡量中期价格趋势的线性程度"},
+        {"name": "RSQR30", "formula": "Rsquare($close,30)", "category": "趋势因子", "description": "30日线性回归R²，衡量中长期价格趋势的线性程度"},
+        {"name": "RSQR60", "formula": "Rsquare($close,60)", "category": "趋势因子", "description": "60日线性回归R²，衡量长期价格趋势的线性程度"},
+
+        # ── 残差因子 (5个) ──
+        {"name": "RESI5", "formula": "Resi($close,5)/$close", "category": "残差因子", "description": "5日线性回归残差与收盘价的比值，反映价格偏离趋势线的程度"},
+        {"name": "RESI10", "formula": "Resi($close,10)/$close", "category": "残差因子", "description": "10日线性回归残差与收盘价的比值，反映价格偏离趋势线的程度"},
+        {"name": "RESI20", "formula": "Resi($close,20)/$close", "category": "残差因子", "description": "20日线性回归残差与收盘价的比值，反映价格偏离趋势线的程度"},
+        {"name": "RESI30", "formula": "Resi($close,30)/$close", "category": "残差因子", "description": "30日线性回归残差与收盘价的比值，反映价格偏离趋势线的程度"},
+        {"name": "RESI60", "formula": "Resi($close,60)/$close", "category": "残差因子", "description": "60日线性回归残差与收盘价的比值，反映价格偏离趋势线的程度"},
+
+        # ── 极值因子 (15个) ──
+        {"name": "MAX5", "formula": "Max($high,5)/$close", "category": "极值因子", "description": "5日最高价与收盘价的比值，反映短期高点压力"},
+        {"name": "MAX10", "formula": "Max($high,10)/$close", "category": "极值因子", "description": "10日最高价与收盘价的比值，反映中短期高点压力"},
+        {"name": "MAX20", "formula": "Max($high,20)/$close", "category": "极值因子", "description": "20日最高价与收盘价的比值，反映中期高点压力"},
+        {"name": "MAX30", "formula": "Max($high,30)/$close", "category": "极值因子", "description": "30日最高价与收盘价的比值，反映中长期高点压力"},
+        {"name": "MAX60", "formula": "Max($high,60)/$close", "category": "极值因子", "description": "60日最高价与收盘价的比值，反映长期高点压力"},
+        {"name": "MIN5", "formula": "Min($low,5)/$close", "category": "极值因子", "description": "5日最低价与收盘价的比值，反映短期支撑位"},
+        {"name": "MIN10", "formula": "Min($low,10)/$close", "category": "极值因子", "description": "10日最低价与收盘价的比值，反映中短期支撑位"},
+        {"name": "MIN20", "formula": "Min($low,20)/$close", "category": "极值因子", "description": "20日最低价与收盘价的比值，反映中期支撑位"},
+        {"name": "MIN30", "formula": "Min($low,30)/$close", "category": "极值因子", "description": "30日最低价与收盘价的比值，反映中长期支撑位"},
+        {"name": "MIN60", "formula": "Min($low,60)/$close", "category": "极值因子", "description": "60日最低价与收盘价的比值，反映长期支撑位"},
+        {"name": "QTLU5", "formula": "Quantile($close,5,0.8)/$close", "category": "极值因子", "description": "5日80%分位数与收盘价的比值，反映短期价格上四分位水平"},
+        {"name": "QTLU10", "formula": "Quantile($close,10,0.8)/$close", "category": "极值因子", "description": "10日80%分位数与收盘价的比值，反映中短期价格上四分位水平"},
+        {"name": "QTLU20", "formula": "Quantile($close,20,0.8)/$close", "category": "极值因子", "description": "20日80%分位数与收盘价的比值，反映中期价格上四分位水平"},
+        {"name": "QTLU30", "formula": "Quantile($close,30,0.8)/$close", "category": "极值因子", "description": "30日80%分位数与收盘价的比值，反映中长期价格上四分位水平"},
+        {"name": "QTLU60", "formula": "Quantile($close,60,0.8)/$close", "category": "极值因子", "description": "60日80%分位数与收盘价的比值，反映长期价格上四分位水平"},
+
+        # ── 分位数因子 (5个) ──
+        {"name": "QTLD5", "formula": "Quantile($close,5,0.2)/$close", "category": "分位数因子", "description": "5日20%分位数与收盘价的比值，反映短期价格下四分位水平"},
+        {"name": "QTLD10", "formula": "Quantile($close,10,0.2)/$close", "category": "分位数因子", "description": "10日20%分位数与收盘价的比值，反映中短期价格下四分位水平"},
+        {"name": "QTLD20", "formula": "Quantile($close,20,0.2)/$close", "category": "分位数因子", "description": "20日20%分位数与收盘价的比值，反映中期价格下四分位水平"},
+        {"name": "QTLD30", "formula": "Quantile($close,30,0.2)/$close", "category": "分位数因子", "description": "30日20%分位数与收盘价的比值，反映中长期价格下四分位水平"},
+        {"name": "QTLD60", "formula": "Quantile($close,60,0.2)/$close", "category": "分位数因子", "description": "60日20%分位数与收盘价的比值，反映长期价格下四分位水平"},
+
+        # ── 排名因子 (5个) ──
+        {"name": "RANK5", "formula": "Rank($close,5)", "category": "排名因子", "description": "5日收盘价排名百分位，反映当前价格在短期历史中的相对位置"},
+        {"name": "RANK10", "formula": "Rank($close,10)", "category": "排名因子", "description": "10日收盘价排名百分位，反映当前价格在中短期历史中的相对位置"},
+        {"name": "RANK20", "formula": "Rank($close,20)", "category": "排名因子", "description": "20日收盘价排名百分位，反映当前价格在中期历史中的相对位置"},
+        {"name": "RANK30", "formula": "Rank($close,30)", "category": "排名因子", "description": "30日收盘价排名百分位，反映当前价格在中长期历史中的相对位置"},
+        {"name": "RANK60", "formula": "Rank($close,60)", "category": "排名因子", "description": "60日收盘价排名百分位，反映当前价格在长期历史中的相对位置"},
+
+        # ── RSV因子 (5个) ──
+        {"name": "RSV5", "formula": "($close-Min($low,5))/(Max($high,5)-Min($low,5)+1e-12)", "category": "RSV因子", "description": "5日相对强弱值，衡量收盘价在短期价格区间中的相对位置，类似KDJ指标的RSV"},
+        {"name": "RSV10", "formula": "($close-Min($low,10))/(Max($high,10)-Min($low,10)+1e-12)", "category": "RSV因子", "description": "10日相对强弱值，衡量收盘价在中短期价格区间中的相对位置"},
+        {"name": "RSV20", "formula": "($close-Min($low,20))/(Max($high,20)-Min($low,20)+1e-12)", "category": "RSV因子", "description": "20日相对强弱值，衡量收盘价在中期价格区间中的相对位置"},
+        {"name": "RSV30", "formula": "($close-Min($low,30))/(Max($high,30)-Min($low,30)+1e-12)", "category": "RSV因子", "description": "30日相对强弱值，衡量收盘价在中长期价格区间中的相对位置"},
+        {"name": "RSV60", "formula": "($close-Min($low,60))/(Max($high,60)-Min($low,60)+1e-12)", "category": "RSV因子", "description": "60日相对强弱值，衡量收盘价在长期价格区间中的相对位置"},
+
+        # ── 时间序列极值因子 (15个) ──
+        {"name": "IMAX5", "formula": "IdxMax($high,5)/5", "category": "时间序列极值", "description": "5日内最高价出现的天数占比，衡量短期高点出现的时间位置"},
+        {"name": "IMAX10", "formula": "IdxMax($high,10)/10", "category": "时间序列极值", "description": "10日内最高价出现的天数占比，衡量中短期高点出现的时间位置"},
+        {"name": "IMAX20", "formula": "IdxMax($high,20)/20", "category": "时间序列极值", "description": "20日内最高价出现的天数占比，衡量中期高点出现的时间位置"},
+        {"name": "IMAX30", "formula": "IdxMax($high,30)/30", "category": "时间序列极值", "description": "30日内最高价出现的天数占比，衡量中长期高点出现的时间位置"},
+        {"name": "IMAX60", "formula": "IdxMax($high,60)/60", "category": "时间序列极值", "description": "60日内最高价出现的天数占比，衡量长期高点出现的时间位置"},
+        {"name": "IMIN5", "formula": "IdxMin($low,5)/5", "category": "时间序列极值", "description": "5日内最低价出现的天数占比，衡量短期低点出现的时间位置"},
+        {"name": "IMIN10", "formula": "IdxMin($low,10)/10", "category": "时间序列极值", "description": "10日内最低价出现的天数占比，衡量中短期低点出现的时间位置"},
+        {"name": "IMIN20", "formula": "IdxMin($low,20)/20", "category": "时间序列极值", "description": "20日内最低价出现的天数占比，衡量中期低点出现的时间位置"},
+        {"name": "IMIN30", "formula": "IdxMin($low,30)/30", "category": "时间序列极值", "description": "30日内最低价出现的天数占比，衡量中长期低点出现的时间位置"},
+        {"name": "IMIN60", "formula": "IdxMin($low,60)/60", "category": "时间序列极值", "description": "60日内最低价出现的天数占比，衡量长期低点出现的时间位置"},
+        {"name": "IMXD5", "formula": "(IdxMax($high,5)-IdxMin($low,5))/5", "category": "时间序列极值", "description": "5日内最高价与最低价出现天数的差值占比，反映短期价格动量方向"},
+        {"name": "IMXD10", "formula": "(IdxMax($high,10)-IdxMin($low,10))/10", "category": "时间序列极值", "description": "10日内最高价与最低价出现天数的差值占比，反映中短期价格动量方向"},
+        {"name": "IMXD20", "formula": "(IdxMax($high,20)-IdxMin($low,20))/20", "category": "时间序列极值", "description": "20日内最高价与最低价出现天数的差值占比，反映中期价格动量方向"},
+        {"name": "IMXD30", "formula": "(IdxMax($high,30)-IdxMin($low,30))/30", "category": "时间序列极值", "description": "30日内最高价与最低价出现天数的差值占比，反映中长期价格动量方向"},
+        {"name": "IMXD60", "formula": "(IdxMax($high,60)-IdxMin($low,60))/60", "category": "时间序列极值", "description": "60日内最高价与最低价出现天数的差值占比，反映长期价格动量方向"},
+
+        # ── 量价相关性因子 (10个) ──
+        {"name": "CORR5", "formula": "Corr($close,Log($volume+1),5)", "category": "量价相关性", "description": "5日收盘价与成交量的相关系数，衡量短期量价关系"},
+        {"name": "CORR10", "formula": "Corr($close,Log($volume+1),10)", "category": "量价相关性", "description": "10日收盘价与成交量的相关系数，衡量中短期量价关系"},
+        {"name": "CORR20", "formula": "Corr($close,Log($volume+1),20)", "category": "量价相关性", "description": "20日收盘价与成交量的相关系数，衡量中期量价关系"},
+        {"name": "CORR30", "formula": "Corr($close,Log($volume+1),30)", "category": "量价相关性", "description": "30日收盘价与成交量的相关系数，衡量中长期量价关系"},
+        {"name": "CORR60", "formula": "Corr($close,Log($volume+1),60)", "category": "量价相关性", "description": "60日收盘价与成交量的相关系数，衡量长期量价关系"},
+        {"name": "CORD5", "formula": "Corr($close/Ref($close,1),Log($volume/Ref($volume,1)+1),5)", "category": "量价相关性", "description": "5日价格变化率与成交量变化率的相关系数，衡量短期量价变动关系"},
+        {"name": "CORD10", "formula": "Corr($close/Ref($close,1),Log($volume/Ref($volume,1)+1),10)", "category": "量价相关性", "description": "10日价格变化率与成交量变化率的相关系数，衡量中短期量价变动关系"},
+        {"name": "CORD20", "formula": "Corr($close/Ref($close,1),Log($volume/Ref($volume,1)+1),20)", "category": "量价相关性", "description": "20日价格变化率与成交量变化率的相关系数，衡量中期量价变动关系"},
+        {"name": "CORD30", "formula": "Corr($close/Ref($close,1),Log($volume/Ref($volume,1)+1),30)", "category": "量价相关性", "description": "30日价格变化率与成交量变化率的相关系数，衡量中长期量价变动关系"},
+        {"name": "CORD60", "formula": "Corr($close/Ref($close,1),Log($volume/Ref($volume,1)+1),60)", "category": "量价相关性", "description": "60日价格变化率与成交量变化率的相关系数，衡量长期量价变动关系"},
+
+        # ── 涨跌天数因子 (15个) ──
+        {"name": "CNTP5", "formula": "Mean($close>Ref($close,1),5)", "category": "涨跌天数", "description": "5日内上涨天数占比，衡量短期多头力量"},
+        {"name": "CNTP10", "formula": "Mean($close>Ref($close,1),10)", "category": "涨跌天数", "description": "10日内上涨天数占比，衡量中短期多头力量"},
+        {"name": "CNTP20", "formula": "Mean($close>Ref($close,1),20)", "category": "涨跌天数", "description": "20日内上涨天数占比，衡量中期多头力量"},
+        {"name": "CNTP30", "formula": "Mean($close>Ref($close,1),30)", "category": "涨跌天数", "description": "30日内上涨天数占比，衡量中长期多头力量"},
+        {"name": "CNTP60", "formula": "Mean($close>Ref($close,1),60)", "category": "涨跌天数", "description": "60日内上涨天数占比，衡量长期多头力量"},
+        {"name": "CNTN5", "formula": "Mean($close<Ref($close,1),5)", "category": "涨跌天数", "description": "5日内下跌天数占比，衡量短期空头力量"},
+        {"name": "CNTN10", "formula": "Mean($close<Ref($close,1),10)", "category": "涨跌天数", "description": "10日内下跌天数占比，衡量中短期空头力量"},
+        {"name": "CNTN20", "formula": "Mean($close<Ref($close,1),20)", "category": "涨跌天数", "description": "20日内下跌天数占比，衡量中期空头力量"},
+        {"name": "CNTN30", "formula": "Mean($close<Ref($close,1),30)", "category": "涨跌天数", "description": "30日内下跌天数占比，衡量中长期空头力量"},
+        {"name": "CNTN60", "formula": "Mean($close<Ref($close,1),60)", "category": "涨跌天数", "description": "60日内下跌天数占比，衡量长期空头力量"},
+        {"name": "CNTD5", "formula": "Mean($close>Ref($close,1),5)-Mean($close<Ref($close,1),5)", "category": "涨跌天数", "description": "5日内上涨天数占比与下跌天数占比的差值，反映短期多空力量对比"},
+        {"name": "CNTD10", "formula": "Mean($close>Ref($close,1),10)-Mean($close<Ref($close,1),10)", "category": "涨跌天数", "description": "10日内上涨天数占比与下跌天数占比的差值，反映中短期多空力量对比"},
+        {"name": "CNTD20", "formula": "Mean($close>Ref($close,1),20)-Mean($close<Ref($close,1),20)", "category": "涨跌天数", "description": "20日内上涨天数占比与下跌天数占比的差值，反映中期多空力量对比"},
+        {"name": "CNTD30", "formula": "Mean($close>Ref($close,1),30)-Mean($close<Ref($close,1),30)", "category": "涨跌天数", "description": "30日内上涨天数占比与下跌天数占比的差值，反映中长期多空力量对比"},
+        {"name": "CNTD60", "formula": "Mean($close>Ref($close,1),60)-Mean($close<Ref($close,1),60)", "category": "涨跌天数", "description": "60日内上涨天数占比与下跌天数占比的差值，反映长期多空力量对比"},
+
+        # ── 价格动量因子 (15个) ──
+        {"name": "SUMP5", "formula": "Sum(Greater($close-Ref($close,1),0),5)/(Sum(Abs($close-Ref($close,1)),5)+1e-12)", "category": "价格动量", "description": "5日累计涨幅占比，类似RSI指标，衡量短期上涨动能"},
+        {"name": "SUMP10", "formula": "Sum(Greater($close-Ref($close,1),0),10)/(Sum(Abs($close-Ref($close,1)),10)+1e-12)", "category": "价格动量", "description": "10日累计涨幅占比，衡量中短期上涨动能"},
+        {"name": "SUMP20", "formula": "Sum(Greater($close-Ref($close,1),0),20)/(Sum(Abs($close-Ref($close,1)),20)+1e-12)", "category": "价格动量", "description": "20日累计涨幅占比，衡量中期上涨动能"},
+        {"name": "SUMP30", "formula": "Sum(Greater($close-Ref($close,1),0),30)/(Sum(Abs($close-Ref($close,1)),30)+1e-12)", "category": "价格动量", "description": "30日累计涨幅占比，衡量中长期上涨动能"},
+        {"name": "SUMP60", "formula": "Sum(Greater($close-Ref($close,1),0),60)/(Sum(Abs($close-Ref($close,1)),60)+1e-12)", "category": "价格动量", "description": "60日累计涨幅占比，衡量长期上涨动能"},
+        {"name": "SUMN5", "formula": "Sum(Greater(Ref($close,1)-$close,0),5)/(Sum(Abs($close-Ref($close,1)),5)+1e-12)", "category": "价格动量", "description": "5日累计跌幅占比，衡量短期下跌动能"},
+        {"name": "SUMN10", "formula": "Sum(Greater(Ref($close,1)-$close,0),10)/(Sum(Abs($close-Ref($close,1)),10)+1e-12)", "category": "价格动量", "description": "10日累计跌幅占比，衡量中短期下跌动能"},
+        {"name": "SUMN20", "formula": "Sum(Greater(Ref($close,1)-$close,0),20)/(Sum(Abs($close-Ref($close,1)),20)+1e-12)", "category": "价格动量", "description": "20日累计跌幅占比，衡量中期下跌动能"},
+        {"name": "SUMN30", "formula": "Sum(Greater(Ref($close,1)-$close,0),30)/(Sum(Abs($close-Ref($close,1)),30)+1e-12)", "category": "价格动量", "description": "30日累计跌幅占比，衡量中长期下跌动能"},
+        {"name": "SUMN60", "formula": "Sum(Greater(Ref($close,1)-$close,0),60)/(Sum(Abs($close-Ref($close,1)),60)+1e-12)", "category": "价格动量", "description": "60日累计跌幅占比，衡量长期下跌动能"},
+        {"name": "SUMD5", "formula": "(Sum(Greater($close-Ref($close,1),0),5)-Sum(Greater(Ref($close,1)-$close,0),5))/(Sum(Abs($close-Ref($close,1)),5)+1e-12)", "category": "价格动量", "description": "5日累计涨幅与跌幅的差值占比，反映短期净动量"},
+        {"name": "SUMD10", "formula": "(Sum(Greater($close-Ref($close,1),0),10)-Sum(Greater(Ref($close,1)-$close,0),10))/(Sum(Abs($close-Ref($close,1)),10)+1e-12)", "category": "价格动量", "description": "10日累计涨幅与跌幅的差值占比，反映中短期净动量"},
+        {"name": "SUMD20", "formula": "(Sum(Greater($close-Ref($close,1),0),20)-Sum(Greater(Ref($close,1)-$close,0),20))/(Sum(Abs($close-Ref($close,1)),20)+1e-12)", "category": "价格动量", "description": "20日累计涨幅与跌幅的差值占比，反映中期净动量"},
+        {"name": "SUMD30", "formula": "(Sum(Greater($close-Ref($close,1),0),30)-Sum(Greater(Ref($close,1)-$close,0),30))/(Sum(Abs($close-Ref($close,1)),30)+1e-12)", "category": "价格动量", "description": "30日累计涨幅与跌幅的差值占比，反映中长期净动量"},
+        {"name": "SUMD60", "formula": "(Sum(Greater($close-Ref($close,1),0),60)-Sum(Greater(Ref($close,1)-$close,0),60))/(Sum(Abs($close-Ref($close,1)),60)+1e-12)", "category": "价格动量", "description": "60日累计涨幅与跌幅的差值占比，反映长期净动量"},
+
+        # ── 成交量均线因子 (5个) ──
+        {"name": "VMA5", "formula": "Mean($volume,5)/($volume+1e-12)", "category": "成交量因子", "description": "5日成交量均值与当前成交量的比值，衡量短期成交量水平"},
+        {"name": "VMA10", "formula": "Mean($volume,10)/($volume+1e-12)", "category": "成交量因子", "description": "10日成交量均值与当前成交量的比值，衡量中短期成交量水平"},
+        {"name": "VMA20", "formula": "Mean($volume,20)/($volume+1e-12)", "category": "成交量因子", "description": "20日成交量均值与当前成交量的比值，衡量中期成交量水平"},
+        {"name": "VMA30", "formula": "Mean($volume,30)/($volume+1e-12)", "category": "成交量因子", "description": "30日成交量均值与当前成交量的比值，衡量中长期成交量水平"},
+        {"name": "VMA60", "formula": "Mean($volume,60)/($volume+1e-12)", "category": "成交量因子", "description": "60日成交量均值与当前成交量的比值，衡量长期成交量水平"},
+
+        # ── 成交量波动因子 (5个) ──
+        {"name": "VSTD5", "formula": "Std($volume,5)/($volume+1e-12)", "category": "成交量因子", "description": "5日成交量标准差与当前成交量的比值，衡量短期成交量波动性"},
+        {"name": "VSTD10", "formula": "Std($volume,10)/($volume+1e-12)", "category": "成交量因子", "description": "10日成交量标准差与当前成交量的比值，衡量中短期成交量波动性"},
+        {"name": "VSTD20", "formula": "Std($volume,20)/($volume+1e-12)", "category": "成交量因子", "description": "20日成交量标准差与当前成交量的比值，衡量中期成交量波动性"},
+        {"name": "VSTD30", "formula": "Std($volume,30)/($volume+1e-12)", "category": "成交量因子", "description": "30日成交量标准差与当前成交量的比值，衡量中长期成交量波动性"},
+        {"name": "VSTD60", "formula": "Std($volume,60)/($volume+1e-12)", "category": "成交量因子", "description": "60日成交量标准差与当前成交量的比值，衡量长期成交量波动性"},
+
+        # ── 成交量加权波动因子 (5个) ──
+        {"name": "WVMA5", "formula": "Std(Abs($close/Ref($close,1)-1)*$volume,5)/(Mean(Abs($close/Ref($close,1)-1)*$volume,5)+1e-12)", "category": "成交量因子", "description": "5日成交量加权价格波动率，衡量短期量价联合波动"},
+        {"name": "WVMA10", "formula": "Std(Abs($close/Ref($close,1)-1)*$volume,10)/(Mean(Abs($close/Ref($close,1)-1)*$volume,10)+1e-12)", "category": "成交量因子", "description": "10日成交量加权价格波动率，衡量中短期量价联合波动"},
+        {"name": "WVMA20", "formula": "Std(Abs($close/Ref($close,1)-1)*$volume,20)/(Mean(Abs($close/Ref($close,1)-1)*$volume,20)+1e-12)", "category": "成交量因子", "description": "20日成交量加权价格波动率，衡量中期量价联合波动"},
+        {"name": "WVMA30", "formula": "Std(Abs($close/Ref($close,1)-1)*$volume,30)/(Mean(Abs($close/Ref($close,1)-1)*$volume,30)+1e-12)", "category": "成交量因子", "description": "30日成交量加权价格波动率，衡量中长期量价联合波动"},
+        {"name": "WVMA60", "formula": "Std(Abs($close/Ref($close,1)-1)*$volume,60)/(Mean(Abs($close/Ref($close,1)-1)*$volume,60)+1e-12)", "category": "成交量因子", "description": "60日成交量加权价格波动率，衡量长期量价联合波动"},
+
+        # ── 成交量动量因子 (15个) ──
+        {"name": "VSUMP5", "formula": "Sum(Greater($volume-Ref($volume,1),0),5)/(Sum(Abs($volume-Ref($volume,1)),5)+1e-12)", "category": "成交量因子", "description": "5日成交量累计增量占比，衡量短期成交量放大程度"},
+        {"name": "VSUMP10", "formula": "Sum(Greater($volume-Ref($volume,1),0),10)/(Sum(Abs($volume-Ref($volume,1)),10)+1e-12)", "category": "成交量因子", "description": "10日成交量累计增量占比，衡量中短期成交量放大程度"},
+        {"name": "VSUMP20", "formula": "Sum(Greater($volume-Ref($volume,1),0),20)/(Sum(Abs($volume-Ref($volume,1)),20)+1e-12)", "category": "成交量因子", "description": "20日成交量累计增量占比，衡量中期成交量放大程度"},
+        {"name": "VSUMP30", "formula": "Sum(Greater($volume-Ref($volume,1),0),30)/(Sum(Abs($volume-Ref($volume,1)),30)+1e-12)", "category": "成交量因子", "description": "30日成交量累计增量占比，衡量中长期成交量放大程度"},
+        {"name": "VSUMP60", "formula": "Sum(Greater($volume-Ref($volume,1),0),60)/(Sum(Abs($volume-Ref($volume,1)),60)+1e-12)", "category": "成交量因子", "description": "60日成交量累计增量占比，衡量长期成交量放大程度"},
+        {"name": "VSUMN5", "formula": "Sum(Greater(Ref($volume,1)-$volume,0),5)/(Sum(Abs($volume-Ref($volume,1)),5)+1e-12)", "category": "成交量因子", "description": "5日成交量累计减量占比，衡量短期成交量萎缩程度"},
+        {"name": "VSUMN10", "formula": "Sum(Greater(Ref($volume,1)-$volume,0),10)/(Sum(Abs($volume-Ref($volume,1)),10)+1e-12)", "category": "成交量因子", "description": "10日成交量累计减量占比，衡量中短期成交量萎缩程度"},
+        {"name": "VSUMN20", "formula": "Sum(Greater(Ref($volume,1)-$volume,0),20)/(Sum(Abs($volume-Ref($volume,1)),20)+1e-12)", "category": "成交量因子", "description": "20日成交量累计减量占比，衡量中期成交量萎缩程度"},
+        {"name": "VSUMN30", "formula": "Sum(Greater(Ref($volume,1)-$volume,0),30)/(Sum(Abs($volume-Ref($volume,1)),30)+1e-12)", "category": "成交量因子", "description": "30日成交量累计减量占比，衡量中长期成交量萎缩程度"},
+        {"name": "VSUMN60", "formula": "Sum(Greater(Ref($volume,1)-$volume,0),60)/(Sum(Abs($volume-Ref($volume,1)),60)+1e-12)", "category": "成交量因子", "description": "60日成交量累计减量占比，衡量长期成交量萎缩程度"},
+        {"name": "VSUMD5", "formula": "(Sum(Greater($volume-Ref($volume,1),0),5)-Sum(Greater(Ref($volume,1)-$volume,0),5))/(Sum(Abs($volume-Ref($volume,1)),5)+1e-12)", "category": "成交量因子", "description": "5日成交量增量与减量的差值占比，反映短期成交量净变化"},
+        {"name": "VSUMD10", "formula": "(Sum(Greater($volume-Ref($volume,1),0),10)-Sum(Greater(Ref($volume,1)-$volume,0),10))/(Sum(Abs($volume-Ref($volume,1)),10)+1e-12)", "category": "成交量因子", "description": "10日成交量增量与减量的差值占比，反映中短期成交量净变化"},
+        {"name": "VSUMD20", "formula": "(Sum(Greater($volume-Ref($volume,1),0),20)-Sum(Greater(Ref($volume,1)-$volume,0),20))/(Sum(Abs($volume-Ref($volume,1)),20)+1e-12)", "category": "成交量因子", "description": "20日成交量增量与减量的差值占比，反映中期成交量净变化"},
+        {"name": "VSUMD30", "formula": "(Sum(Greater($volume-Ref($volume,1),0),30)-Sum(Greater(Ref($volume,1)-$volume,0),30))/(Sum(Abs($volume-Ref($volume,1)),30)+1e-12)", "category": "成交量因子", "description": "30日成交量增量与减量的差值占比，反映中长期成交量净变化"},
+        {"name": "VSUMD60", "formula": "(Sum(Greater($volume-Ref($volume,1),0),60)-Sum(Greater(Ref($volume,1)-$volume,0),60))/(Sum(Abs($volume-Ref($volume,1)),60)+1e-12)", "category": "成交量因子", "description": "60日成交量增量与减量的差值占比，反映长期成交量净变化"},
     ]
     return {"factors": factors, "total": len(factors)}
 
@@ -783,10 +884,11 @@ def _run_training(training_id: str, config: Dict[str, Any]):
                 "end_time": valid_end,
                 "fit_start_time": train_start,
                 "fit_end_time": train_end,
-                "instruments": "csi300",
+                "instruments": "all",
             }
 
             # 模型默认参数
+            user_params = config.get("params") or {}
             model_kwargs: Dict[str, Any] = {}
             if model_type_is_tree:
                 model_kwargs = {
@@ -811,6 +913,13 @@ def _run_training(training_id: str, config: Dict[str, Any]):
                     "early_stop": 10,
                     "seed": 42,
                 }
+
+            # 用户自定义参数覆盖默认值
+            if user_params:
+                for k, v in user_params.items():
+                    if v is not None:
+                        model_kwargs[k] = v
+                logger.info("应用用户自定义超参数: %s", user_params)
 
             task = {
                 "model": {
@@ -917,7 +1026,7 @@ def _run_training(training_id: str, config: Dict[str, Any]):
                     model_obj = recorder.load_object("model.pkl") if os.path.exists(model_path) is False else model
                     joblib.dump(model_obj, model_path)
                     job["model_path"] = model_path
-                    job["stock_code"] = "csi300"
+                    job["stock_code"] = "all"
                     logger.info(f"模型已保存: {model_path}")
                 except Exception as save_err:
                     logger.warning(f"模型保存失败: {save_err}")

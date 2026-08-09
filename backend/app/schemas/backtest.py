@@ -6,7 +6,8 @@ from typing import Optional, List
 
 class BacktestRunRequest(BaseModel):
     """回测执行请求"""
-    stock_code: str = Field(..., min_length=6, max_length=6, description="股票代码")
+    stock_code: Optional[str] = Field(default=None, max_length=6, description="股票代码（单股模式必填）")
+    backtest_mode: str = Field(default="single", description="回测模式: single(单股) / all_a(全A选股)")
     start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="开始日期")
     end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="结束日期")
     strategy_code: Optional[str] = Field(default=None, description="策略代码")
@@ -23,6 +24,9 @@ class BacktestRunRequest(BaseModel):
     # 增强因子开关
     use_enhanced_factors: bool = Field(default=False, description="是否使用增强因子（基本面+资金面+情绪面）")
     factor_weights: Optional[dict] = Field(default=None, description="因子权重配置，如 {'roe': 0.3, 'main_net_ratio': 0.2}")
+    # 全A模式参数
+    top_n: int = Field(default=10, ge=1, le=50, description="全A模式：选股数量（动量排名前N）")
+    rebalance_days: int = Field(default=5, ge=1, le=20, description="全A模式：调仓周期（交易日）")
 
 
 class DataPreviewResponse(BaseModel):
@@ -65,4 +69,5 @@ class BacktestResultResponse(BaseModel):
     drawdown_curve: List[EquityPoint]
     trades: List[TradeRecord]
     metrics: PerformanceMetrics
+    kline_data: Optional[List[dict]] = None
     error: Optional[str] = None

@@ -39,6 +39,7 @@ export const useKronosStore = defineStore('kronos', () => {
   const predLen = ref(30)
   const temperature = ref(1.0)
   const topP = ref(0.9)
+  const sampleCount = ref(1)
   const freq = ref('D')
 
   // Stock code state
@@ -128,6 +129,7 @@ export const useKronosStore = defineStore('kronos', () => {
         pred_len: predLen.value,
         T: temperature.value,
         top_p: topP.value,
+        sample_count: sampleCount.value,
         freq: freq.value === 'D' ? 'daily' : freq.value === 'W' ? 'weekly' : 'monthly',
         adjust: adjust.value,
       })
@@ -161,7 +163,7 @@ export const useKronosStore = defineStore('kronos', () => {
         pred_len: predLen.value,
         T: temperature.value,
         top_p: topP.value,
-        sample_count: 1,
+        sample_count: sampleCount.value,
         freq: freq.value,
       }
 
@@ -205,6 +207,7 @@ export const useKronosStore = defineStore('kronos', () => {
     predLen,
     temperature,
     topP,
+    sampleCount,
     freq,
     stockCode,
     stockName,

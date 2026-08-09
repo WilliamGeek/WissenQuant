@@ -1,7 +1,10 @@
 import apiClient from './index'
 
+export type BacktestMode = 'single' | 'all_a'
+
 export interface BacktestConfig {
-  stock_code: string
+  stock_code?: string
+  backtest_mode?: BacktestMode
   start_date: string
   end_date: string
   strategy_code?: string
@@ -13,6 +16,8 @@ export interface BacktestConfig {
   commission_rate?: number
   commission_min?: number
   stamp_duty_rate?: number
+  top_n?: number
+  rebalance_days?: number
 }
 
 export interface BacktestResult {
@@ -49,7 +54,7 @@ export interface BacktestResult {
   error?: string
 }
 
-/** 拉取股票数据（用于预览/预加载） */
+/** 拉取单股数据（用于预览/预加载） */
 export function fetchStockData(params: {
   stock_code: string
   start_date: string
@@ -59,12 +64,24 @@ export function fetchStockData(params: {
   return apiClient.get('/backtest/fetch-data', { params })
 }
 
-/** 执行回测 */
-export function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+/** 拉取全A股列表（用于全A选股回测模式） */
+export function fetchAllAData(params: {
+  start_date: string
+  end_date: string
+}): Promise<{ stock_count: number; sample: Array<{ code: string; name: string }> }> {
+  return apiClient.get('/backtest/fetch-all-a', { params })
+}
+
+/** 执行回测（异步提交） */
+export function runBacktest(config: BacktestConfig): Promise<{ task_id: string; status: string }> {
   return apiClient.post('/backtest/run', config)
 }
 
-/** 获取回测结果 */
-export function getBacktestResult(id: string): Promise<BacktestResult> {
-  return apiClient.get(`/backtest/result/${id}`)
+/** 轮询回测结果 */
+export function pollBacktestResult(task_id: string): Promise<{
+  status: string
+  result?: BacktestResult
+  error?: string
+}> {
+  return apiClient.get(`/backtest/result/${task_id}`)
 }

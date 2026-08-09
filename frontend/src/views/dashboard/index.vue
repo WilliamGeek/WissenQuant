@@ -137,6 +137,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+defineOptions({ name: 'Dashboard' })
 import { MagicStick, TrendCharts, DataAnalysis, Cpu } from '@element-plus/icons-vue'
 import MarketOverview from './components/MarketOverview.vue'
 import WatchlistTable from './components/WatchlistTable.vue'

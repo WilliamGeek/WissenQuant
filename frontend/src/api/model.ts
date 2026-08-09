@@ -1,13 +1,13 @@
 import apiClient from './index'
 
 export interface ModelConfig {
-  model_type: 'lightgbm' | 'gru'
+  model_type: string
   train_start: string
   train_end: string
   valid_start: string
   valid_end: string
   factors?: string[]
-  params?: Record<string, unknown>
+  params?: Record<string, number | string>
 }
 
 export interface TrainingStatus {
@@ -42,7 +42,19 @@ export function evaluateModel(id: string): Promise<ModelEvaluation> {
   return apiClient.get(`/model/evaluate/${id}`)
 }
 
-/** 获取因子列表（仅名称） */
-export function getFactorList(): Promise<string[]> {
+/** 获取因子列表（完整信息） */
+export interface FactorInfo {
+  name: string
+  description: string
+  category: string
+  formula: string
+}
+
+export function getFactorList(): Promise<FactorInfo[]> {
+  return apiClient.get('/factor/list').then((res: any) => res.factors || [])
+}
+
+/** 获取因子名称列表（仅名称，用于下拉选择） */
+export function getFactorNames(): Promise<string[]> {
   return apiClient.get('/factor/list/names').then((res: any) => res.names || [])
 }

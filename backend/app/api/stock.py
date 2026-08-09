@@ -5,9 +5,11 @@ import math
 import hashlib
 from typing import Optional
 from fastapi import APIRouter, Query, HTTPException
+from fastapi.concurrency import run_in_threadpool
 
 from app.schemas.stock import KlineItem, RealtimeQuoteResponse, NorthboundFlowItem, StockSearchItem
 from app.services.stock_service import stock_service
+from app.services.eltdx_service import eltdx_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -20,13 +22,71 @@ _CHIP_CACHE_TTL = 300  # 5 分钟缓存
 @router.get("/{code}/kline", response_model=list[KlineItem])
 async def get_kline(
     code: str,
-    days: int = Query(default=365, ge=10, le=2000, description="获取天数"),
+    days: int = Query(default=365, ge=1, le=2000, description="获取天数"),
     adjust: str = Query(default="none", pattern="^(none|qfq|hfq)$", description="复权类型: none=不复权, qfq=前复权, hfq=后复权"),
+    period: str = Query(default="daily", pattern="^(daily|weekly|monthly)$", description="K线周期: daily=日K, weekly=周K, monthly=月K"),
 ):
     """获取K线数据"""
     if not code.isdigit() or len(code) != 6:
         raise HTTPException(status_code=400, detail="无效的股票代码")
+    
+    # 尝试使用 eltdx 获取多周期K线
+    try:
+        period_map = {"daily": "day", "weekly": "week", "monthly": "month"}
+        tdx_period = period_map.get(period, "day")
+        data = eltdx_service.get_kline(code, days, tdx_period, adjust)
+        if data:
+            return data
+    except Exception as e:
+        logger.warning(f"eltdx 获取K线失败，降级到 stock_service: {e}")
+    
+    # 降级到原有数据源（仅支持日K）
+    if period != "daily":
+        raise HTTPException(status_code=400, detail="当前数据源仅支持日K线")
+    
     return stock_service.get_kline(code, days, adjust=adjust)
+
+
+@router.get("/{code}/minutes")
+async def get_minutes(code: str):
+    """获取当日分时数据"""
+    if not code.isdigit() or len(code) != 6:
+        raise HTTPException(status_code=400, detail="无效的股票代码")
+    
+    data = eltdx_service.get_today_minutes(code)
+    if not data:
+        raise HTTPException(status_code=404, detail="分时数据不可用")
+    
+    return data
+
+
+@router.get("/{code}/auction")
+async def get_auction(code: str):
+    """获取集合竞价数据"""
+    if not code.isdigit() or len(code) != 6:
+        raise HTTPException(status_code=400, detail="无效的股票代码")
+
+    data = eltdx_service.get_auction_data(code)
+    if not data:
+        raise HTTPException(status_code=404, detail="集合竞价数据不可用")
+
+    return data
+
+
+@router.get("/{code}/history-minutes")
+async def get_history_minutes(
+    code: str,
+    date: str = Query(..., description="交易日期，格式 YYYY-MM-DD"),
+):
+    """获取历史分时数据"""
+    if not code.isdigit() or len(code) != 6:
+        raise HTTPException(status_code=400, detail="无效的股票代码")
+
+    data = eltdx_service.get_history_minutes(code, date)
+    if not data:
+        raise HTTPException(status_code=404, detail="该日分时数据不可用")
+
+    return data
 
 
 @router.get("/{code}/quote", response_model=RealtimeQuoteResponse)
@@ -34,7 +94,8 @@ async def get_realtime_quote(code: str):
     """获取实时行情"""
     if not code.isdigit() or len(code) != 6:
         raise HTTPException(status_code=400, detail="无效的股票代码")
-    result = stock_service.get_quote(code)
+    # 使用 run_in_threadpool 避免阻塞事件循环
+    result = await run_in_threadpool(stock_service.get_quote, code)
     if result is None:
         raise HTTPException(status_code=404, detail="未找到该股票行情")
     return result

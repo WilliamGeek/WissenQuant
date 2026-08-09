@@ -17,6 +17,7 @@ from app.api.watchlist import router as watchlist_router
 from app.api.auth import router as auth_router
 from app.api.enhanced_factors import router as enhanced_factors_router
 from app.api.data_quality import router as data_quality_router
+from app.api.eltdx import router as eltdx_router
 
 api_router = APIRouter()
 
@@ -36,3 +37,4 @@ api_router.include_router(market_data_router, prefix="/market", tags=["市场数
 api_router.include_router(watchlist_router, prefix="/watchlist", tags=["自选股"])
 api_router.include_router(enhanced_factors_router, prefix="/factors", tags=["增强因子"])
 api_router.include_router(data_quality_router, prefix="/quality", tags=["数据质量"])
+api_router.include_router(eltdx_router, tags=["TDX增强数据"])

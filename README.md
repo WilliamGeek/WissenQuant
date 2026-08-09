@@ -1,5 +1,5 @@
 <p align="center">
-  <h1 align="center">📈 WissenQuant（v1.1）</h1>
+  <h1 align="center">📈 WissenQuant（v1.2）</h1>
   <p align="center"><em>智能量化交易平台 —— 从数据到策略，从回测到 AI 预测，全链路打通</em></p>
 </p>
 
@@ -107,7 +107,7 @@ WissenQuant 同时具备**传统量化**与**AI 量化**两大能力模块，覆
 | **K 线图表分析** | 多周期 K 线 + 11 项技术指标叠加 + 筹码分布 + 交互缩放平移 | 比同花顺轻，比 Excel 强 |
 | **自选股管理** | 增删改查 / 批量操作 / 排序 / 价格提醒 | 你的私人股票池 |
 | **多平台代码转换** | 聚宽 ↔ PTrade ↔ QMT ↔ Backtrader ↔ QuantConnect | 一键穿越五个平台 |
-| **Qlib 回测引擎** | 因子配置 / 模型训练 / 批量回测 / 绩效报告 | 微软的开源量化核弹 |
+| **Qlib 回测引擎** | 因子配置 / 模型训练 / 批量回测 / 绩效报告 / 分钟级策略 / 操作明细导出 | 微软的开源量化核弹 |
 
 ### 🤖 AI 量化模块
 
@@ -225,6 +225,7 @@ AI / ML 层
 数据层
   a-stock-data V3.1          7 层 28 端点行情数据
   mootdx 0.10+              通达信 TCP 行情
+  eltdx                     通达信直连 1 分钟 K 线（最近 ~90 个交易日）
   腾讯财经 API               指数 K 线专用通道
   东财 / 同花顺 API          市场统计数据
 
@@ -353,8 +354,9 @@ WissenQuant/
 │   │   │   ├── enhanced_factors.py # 增强因子
 │   │   │   └── router.py       #   路由汇总注册
 │   │   ├── bridge/             # 桥接层 (外部资源封装)
-│   │   │   ├── stock_data_adapter.py   # a-stock-data 数据源
-│   │   │   ├── qlib_adapter.py         # Qlib 框架桥接
+│   │   │   ├── stock_data_adapter.py   # a-stock-data 数据源（真实数据优先，拒绝模拟）
+│   │   │   ├── eltdx_adapter.py        # eltdx 通达信直连 1 分钟 K 线
+│   │   │   ├── qlib_adapter.py         # Qlib 框架桥接（两阶段回测 + 分钟级策略）
 │   │   │   └── data_pipeline_adapter.py
 │   │   ├── services/           # 业务逻辑层
 │   │   ├── db/                 # 数据库 (user_db / model_db)
@@ -401,17 +403,31 @@ WissenQuant/
 
 所有外部依赖通过桥接层统一封装，业务层不直接依赖外部框架。想换个数据源？只改 `stock_data_adapter.py` 一个文件就行。
 
-### 📉 三级优雅降级
+### 📉 二级降级（真实数据优先）
 
 ```
 正常模式：外部 API → 真实数据
    ↓ 失败
-降级模式 1：LRU 缓存 → 近实时数据
+降级模式：LRU 缓存 → 近实时数据
    ↓ 缓存未命中
-降级模式 2：模拟数据 → 可用但标注"简化模式"
+返回空：明确报错，拒绝伪造数据
 ```
 
-后端挂了不意味着前端白屏，数据源挂了不意味着功能不可用。
+数据源挂了就明确告诉用户"获取失败"，绝不返回随机生成的模拟数据误导决策。
+
+### 🔄 两阶段回测架构（日K选股 + 分时交易）
+
+全 A 选股回测采用两阶段流程，兼顾选股覆盖面与分钟级交易精度：
+
+```
+阶段 1：日K选股
+  全A列表 → 批量拉取日K → 动量/因子排序 → 截取 top_n
+
+阶段 2：分时交易
+  对选出的股票 → eltdx 拉取 1 分钟 K 线 → 执行策略代码 → T+1 撮合
+```
+
+解决了"全量分时数据拉取超时"与"分钟级策略无法在全A模式运行"的矛盾。
 
 ### 🎯 前端算指标，不请求后端
 
@@ -436,6 +452,82 @@ WissenQuant/
 - **依赖清理**：消除冗余依赖声明，确保环境一致性
 
 ---
+
+## 开发记录
+
+> 以下为 v1.1 发布后的迭代开发记录，按时间倒序排列。
+
+### 📅 2026-07-09 · 分钟级回测架构重构 + 数据层净化
+
+**背景**：原有回测引擎仅支持日K级别，用户提供的分钟级动量选股策略无法触发交易；全A模式下拉取全量分时数据导致超时；数据获取失败时返回随机模拟数据，误导决策。
+
+**改动清单**：
+
+#### 1. 两阶段回测架构（日K选股 + 分时交易）
+
+全A选股回测改为两阶段流程：
+- **阶段1**：用日K数据对全A股票池进行动量/因子排序，截取 top_n
+- **阶段2**：仅对选出的股票通过 eltdx 拉取 1 分钟 K 线，执行策略代码
+
+解决了 `5528只股票 × 3.5年 × 240条/天 ≈ 4200万条` 分时数据无法在 300 秒内拉取完成的超时问题。
+
+涉及文件：`backend/app/bridge/qlib_adapter.py`（`_run_backtest_all_a`、`_backtest_minute_level`、`_backtest_daily_level`）
+
+#### 2. eltdx 分钟数据接入
+
+新增 `eltdx_adapter.py`，通过 `TdxClient.from_hosts()` 建立通达信直连：
+- 使用 `client.bars.all()` 拉取全量 1 分钟 K 线，按日期范围过滤
+- TDX 服务器仅保留最近约 90 个交易日的分钟数据，超出范围自动降级到可用范围
+- 修复 `_init_failed` 标记导致客户端初始化失败后永久失效的问题
+
+涉及文件：`backend/app/bridge/eltdx_adapter.py`
+
+#### 3. 分钟级策略自动检测
+
+引擎通过关键词识别（`.hour`/`.minute`/`curr_h`/`curr_m` 等）自动判断策略是否需要分钟级数据，无需用户手动指定数据源。检测到分钟级策略后，选股日K范围自动对齐到最近 150 天（约 90 个交易日），确保选股和交易在同一时间段。
+
+涉及文件：`backend/app/bridge/qlib_adapter.py`（`_detect_minute_strategy`）
+
+#### 4. 策略代码执行环境修复
+
+- **exec 作用域问题**：`exec(strategy_code, {}, local_ns)` 使用分离的 globals/locals 字典，导致 Python 3 列表推导式无法访问局部变量。改为 `exec(strategy_code, local_ns, local_ns)` 统一命名空间。
+- **prev_close_map 变量**：引擎在 `_generate_signals()` 中主动提供前一日收盘价映射，策略代码无需自行用 `df['close'].shift(1)` 计算。
+- **T+1 规则适配**：从基于索引判断改为基于日期对象判断，支持分钟级数据下的跨日卖出限制。
+
+涉及文件：`backend/app/bridge/qlib_adapter.py`（`_generate_signals`、`_select_stocks_by_code`、`_simulate_trading`）
+
+#### 5. 移除模拟数据降级逻辑
+
+**设计决策**：数据获取失败时返回随机生成的模拟数据，会让用户误以为回测结果真实可信，这在金融场景下是不可接受的。
+
+- 删除 `stock_data_adapter.py` 中的 `_mock_kline`、`get_realtime_quote_mock`、`_mock_northbound_flow` 三个模拟数据生成方法
+- 所有数据获取失败路径改为返回空列表 `[]`，让上层模块明确提示"数据获取失败"
+- 降级链从"三级降级（含模拟数据）"改为"二级降级（真实数据 + 缓存）"
+
+涉及文件：`backend/app/bridge/stock_data_adapter.py`
+
+#### 6. 策略生成模块提示词约束
+
+在 `ai_service.py` 的系统提示词中补充回测工作流说明：
+- 明确两阶段架构（日K选股 → 分时交易），LLM 无需编写选股代码
+- 约束分钟级策略代码使用引擎提供的 `prev_close_map` 变量
+- 强调 eltdx 数据范围限制（仅最近 90 天），避免生成假设有很长历史的策略
+
+涉及文件：`backend/app/services/ai_service.py`
+
+#### 7. 操作明细表格（CSV 格式）
+
+回测结果新增操作明细表，参考券商交易记录格式：
+- 字段：交易时间、股票代码、股票名称、操作（买/卖）、开/平、成交价格、成交数量、成交金额、市场（沪/深）
+- 支持一键导出 CSV 文件
+- 后端 `_simulate_trading()` 扩展 `stock_code`/`stock_name`/`trans_amount`/`buy_sell`/`market`/`op` 等字段
+
+涉及文件：
+- 后端：`backend/app/bridge/qlib_adapter.py`
+- 前端：`frontend/src/views/backtest/components/OperationTable.vue`（新增）、`frontend/src/views/backtest/components/BacktestResult.vue`、`frontend/src/types/backtest.ts`
+
+---
+
 
 ## 注意事项 & 免责声明
 

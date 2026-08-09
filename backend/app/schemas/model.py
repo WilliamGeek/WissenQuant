@@ -6,7 +6,11 @@ from typing import Optional, List, Dict
 
 class ModelTrainRequest(BaseModel):
     """模型训练请求"""
-    model_type: str = Field(..., pattern="^(lightgbm|gru)$", description="模型类型")
+    model_type: str = Field(
+        ...,
+        pattern="^(lightgbm|xgboost|catboost|linear|doubleensemble|mlp|lstm|gru|transformer|tcn|tcts|hist|igmtf|krnn|sandwich|add|adarnn)$",
+        description="模型类型",
+    )
     train_start: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     train_end: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
     valid_start: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")

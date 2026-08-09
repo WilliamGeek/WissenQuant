@@ -1,0 +1,13 @@
+软著名：WissenQuant智能量化交易平台
+开发的硬件环境：Intel x86_64处理器，内存16GB及以上，硬盘空间30GB及以上，NVIDIA RTX 2060及以上GPU（8GB及以上显存，用于Kronos模型推理）
+运行的硬件环境：Intel x86_64处理器，内存8GB及以上，硬盘空间10GB及以上，NVIDIA GPU（8GB及以上显存，可选，不配置时Kronos预测功能使用CPU推理）
+开发该软件的操作系统：Windows 11（版本23H2及以上）
+软件开发环境 / 开发工具：Visual Studio Code 1.90+，Node.js 20 LTS，npm 9.0+，Python 3.11.9，pip 23.0+，Git 2.40+，Vite 5.4.2构建工具，ESLint 9.9代码检查，Prettier 3.3代码格式化
+该软件的运行平台 / 操作系统：Windows 11（版本23H2及以上，宿主机），WSL2 Debian（GPU计算节点），兼容Windows 10 21H2及以上、macOS 12及以上、Ubuntu 20.04及以上操作系统运行前端与后端服务
+软件运行支撑环境 / 支持软件：Node.js 18.0及以上，Python 3.11及以上，npm 9.0及以上，CUDA Toolkit 12.x（WSL2内，GPU推理所需），pip 23.0及以上，SQLite 3.x数据库，WSL2 Debian子系统
+编程语言：TypeScript 5.5，Python 3.11，SQL
+源程序量：22527行（前端13812行，后端8715行）
+开发目的：为量化交易研究者提供一个集数据获取、技术分析、策略生成、回测验证、AI预测于一体的网页软件，减少在多个工具间切换与手动导入数据的操作，在一个界面内完成从看盘到分析到回测的量化研究流程
+面向领域：量化交易、金融数据分析、人工智能辅助投资研究
+软件的主要功能：1.数据仪表盘：汇集指数行情、龙虎榜、热点题材、行业排名、涨停股、资金流向、北向资金、融资融券、大宗交易、股东户数、分红送转、解禁日历、财报速递、盈利预测等市场数据；2.图表分析：交互式K线图叠加MA、EMA、MACD、KDJ、RSI、BOLL、VOL、OBV、WR、DMI、CCI共11种技术指标，支持复权切换与筹码分布查看；3.AI策略生成：大语言模型根据自然语言描述生成量化策略代码，支持聚宽、PTrade、QMT、Backtrader、QuantConnect五个平台代码互转；4.策略回测：基于Qlib引擎验证策略收益与风险，支持滑点佣金印花税参数设置，输出收益曲线与绩效报告；5.模型训练：基于Qlib工具训练LightGBM、XGBoost、CatBoost、MLP、LSTM、GRU、Transformer、TCN共8种机器学习模型，内置116个Alpha因子；6.Kronos预测：基于Kronos K线预测模型预测未来K线走势，支持预测长度、采样温度、Top-P等参数调节；7.模型仓库：管理已训练模型，支持重命名、删除与回测调用；8.自选股管理：股票池增删改查与批量操作；9.用户认证：注册登录与会话持久化管理
+软件的技术特点：本软件为网页软件（B/S架构），采用前后端分离设计，前端基于Vue 3.4与TypeScript 5.5开发，后端基于Python 3.11与FastAPI 0.115开发。架构上采用双系统设计，Windows 11宿主机运行Web服务与数据处理，WSL2 Debian作为GPU计算节点运行Kronos推理与Qlib回测，两端通过localhost HTTP通信。后端设置桥接层，将a-stock-data数据源、Qlib量化工具、Kronos预测服务统一封装为内部接口，业务层不直接依赖外部工具，更换数据源仅需修改一个接口文件。前端使用Element Plus 2.8作为UI组件库，ECharts 5.5渲染K线图与数据图表，Monaco Editor 0.50提供代码编辑功能，Pinia 2.2管理应用状态，Axios 1.7处理HTTP请求并自动携带Token。后端使用SQLite 3作为数据库，支持用户会话文件持久化存储与跨平台文件锁机制。技术指标计算在前端浏览器完成，11种指标实时叠加于K线图，1000条K线数据全部计算完成耗时不超过5毫秒。AI层接入OpenAI兼容接口，支持DeepSeek、通义千问、Ollama等多种大语言模型，用于策略代码生成；接入Qlib 0.9.8量化工具，支持8种机器学习模型训练与116个Alpha因子计算；接入Kronos K线预测模型，通过PyTorch 2.1与CUDA 12.x进行GPU推理。数据层汇集mootdx通达信TCP行情、腾讯财经HTTP接口、东财与同花顺市场统计数据，覆盖行情、研报、信号、资金面、新闻、基本数据、公告七个层级共28个数据端点。该软件设置三级降级机制，外部接口请求失败时依次尝试LRU缓存与模拟数据，保证服务可用。该软件支持Windows、macOS、Linux操作系统，兼容Chrome 90+、Edge 90+、Firefox 90+浏览器。

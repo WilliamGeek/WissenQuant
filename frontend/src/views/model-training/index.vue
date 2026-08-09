@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+defineOptions({ name: 'ModelTraining' })
 import { useModelStore } from '@/store/useModelStore'
 import ModelConfig from './components/ModelConfig.vue'
 import ModelEvaluation from './components/ModelEvaluation.vue'

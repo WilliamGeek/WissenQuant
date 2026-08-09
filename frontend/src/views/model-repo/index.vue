@@ -102,6 +102,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+defineOptions({ name: 'ModelRepo' })
 import { ElMessage } from 'element-plus'
 import {
   getModelList,

@@ -1,5 +1,6 @@
 import apiClient from './index'
 
+
 export interface KlineData {
   date: string
   open: number
@@ -22,14 +23,45 @@ export interface RealtimeQuote {
   market_cap: number
 }
 
+export interface MinuteData {
+  time: string
+  price: number
+  avg_price: number
+  volume: number
+}
+
+export interface AuctionData {
+  code: string
+  date: string
+  price: number
+  volume: number
+  amount: number
+  has_auction: boolean
+}
+
 /** 获取K线数据 */
-export function getKline(code: string, days?: number, adjust?: string): Promise<KlineData[]> {
-  return apiClient.get(`/stock/${code}/kline`, { params: { days, adjust } })
+export function getKline(code: string, days?: number, adjust?: string, period?: string): Promise<KlineData[]> {
+  return apiClient.get(`/stock/${code}/kline`, { params: { days, adjust, period } })
 }
 
 /** 获取实时行情 */
 export function getRealtimeQuote(code: string): Promise<RealtimeQuote> {
   return apiClient.get(`/stock/${code}/quote`).then((res: any) => res.data || res)
+}
+
+/** 获取分时数据 */
+export function getMinutes(code: string): Promise<MinuteData[]> {
+  return apiClient.get(`/stock/${code}/minutes`)
+}
+
+/** 获取历史分时数据 */
+export function getHistoryMinutes(code: string, date: string): Promise<MinuteData[]> {
+  return apiClient.get(`/stock/${code}/history-minutes`, { params: { date } })
+}
+
+/** 获取集合竞价数据 */
+export function getAuction(code: string): Promise<AuctionData> {
+  return apiClient.get(`/stock/${code}/auction`)
 }
 
 /** 搜索股票 */

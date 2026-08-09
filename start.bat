@@ -106,7 +106,7 @@ echo.
 :: Step 3: Start Backend (FastAPI)
 :: ============================================
 echo [3/4] Starting Backend (FastAPI)...
-start "WissenQuant-Backend" cmd /k "cd /d F:\WissenQuant\backend && f:\uv\envs\qlib\Scripts\python.exe main.py"
+start "WissenQuant-Backend" cmd /k "cd /d F:\WissenQuant\backend && F:\uv\envs\WissenQuant\Scripts\python.exe main.py"
 echo       Backend: http://127.0.0.1:8000
 echo.
 

@@ -13,6 +13,7 @@ openai>=1.55.0,<2.0.0
 scipy>=1.10.0           # IC/ICIR 计算 (pearsonr, spearmanr)
 lightgbm>=4.0.0         # LightGBM 模型训练
 mootdx>=0.11.0          # A股行情数据 (mootdx TCP + 腾讯财经)
+eltdx>=1.0.0            # TDX 7709协议客户端 (集合竞价/增量推送/连接池)
 
 # GRU 模型训练 (可选, 需要 PyTorch)
 # torch>=2.0.0          # 取消注释以启用 GRU 模型训练

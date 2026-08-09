@@ -1,6 +1,7 @@
 """a-stock-data 技能适配器 - 封装行情/信号/基本面等数据获取
 
 基于 a-stock-data V3.0 技能的 7层28个HTTP端点，直连获取数据。
+数据源优先级: eltdx(TDX直连) > mootdx/腾讯财经 > 返回空
 """
 
 import logging
@@ -13,6 +14,22 @@ import json as _json
 
 logger = logging.getLogger(__name__)
 
+# eltdx 适配器（延迟导入，不可用时降级到 mootdx）
+_eltdx_adapter = None
+
+def _get_eltdx_adapter():
+    """获取 eltdx 适配器（懒加载）"""
+    global _eltdx_adapter
+    if _eltdx_adapter is None:
+        try:
+            from app.bridge.eltdx_adapter import eltdx_adapter
+            _eltdx_adapter = eltdx_adapter
+            logger.info("eltdx 适配器加载成功，将优先使用 TDX 数据源")
+        except Exception as e:
+            logger.warning(f"eltdx 适配器不可用: {e}，将使用 mootdx/腾讯财经")
+            _eltdx_adapter = False  # 标记为不可用，避免重复尝试
+    return _eltdx_adapter if _eltdx_adapter else None
+
 
 class StockDataAdapter:
     """A股数据适配器 - 封装 a-stock-data 技能的所有数据端点"""
@@ -24,7 +41,7 @@ class StockDataAdapter:
     def get_kline(code: str, days: int = 365, freq: str = "daily", adjust: str = "none") -> List[Dict[str, Any]]:
         """获取K线数据
 
-        通过 mootdx TCP 连接获取标准K线数据（OHLCV）。
+        数据源优先级: eltdx(TDX直连) > mootdx/腾讯财经 > 返回空
         自动补齐市场后缀: 6xxxxx→SH, 0xxxxx/3xxxxx→SZ
 
         参数:
@@ -36,6 +53,26 @@ class StockDataAdapter:
         返回:
             [{date, open, close, high, low, volume, amount}, ...]
         """
+        # 优先使用 eltdx (TDX直连)
+        eltdx = _get_eltdx_adapter()
+        if eltdx:
+            try:
+                # eltdx 使用自己的周期映射
+                period_map = {"daily": "day", "weekly": "week", "monthly": "month"}
+                period = period_map.get(freq, "day")
+                
+                logger.info(f"尝试 eltdx 获取K线: code={code}, days={days}, period={period}, adjust={adjust}")
+                results = eltdx.get_kline(code, count=days, period=period, adjust=adjust)
+                
+                if results:
+                    logger.info(f"eltdx K线获取成功: code={code}, rows={len(results)}")
+                    return results
+                else:
+                    logger.warning(f"eltdx 返回空数据，降级到 mootdx: {code}")
+            except Exception as e:
+                logger.warning(f"eltdx K线获取失败，降级到 mootdx: {code}, error={e}")
+
+        # 降级到 mootdx/腾讯财经
         try:
             # 指数代码优先使用腾讯财经K线（mootdx 对指数支持不稳定）
             if code in INDEX_CODES:
@@ -64,7 +101,7 @@ class StockDataAdapter:
 
             if df is None or df.empty:
                 logger.warning(f"mootdx 返回空数据: {code}")
-                return StockDataAdapter._mock_kline(days)
+                return []
 
             results = []
             for idx, row in df.iterrows():
@@ -85,7 +122,7 @@ class StockDataAdapter:
                 results = StockDataAdapter._apply_adjust(results, code, market_code, adjust, client)
 
             logger.info(
-                f"K线数据获取成功: code={code}, adjust={adjust}, rows={len(results)}"
+                f"K线数据获取成功(mootdx): code={code}, adjust={adjust}, rows={len(results)}"
             )
 
             # 诊断日志：前3条和后3条价格，方便验证复权是否生效
@@ -96,21 +133,40 @@ class StockDataAdapter:
 
             return results
         except ImportError:
-            logger.warning("mootdx 未安装，使用模拟K线数据")
-            return StockDataAdapter._mock_kline(days)
+            logger.error("mootdx 未安装，无法获取K线数据")
+            return []
         except Exception as e:
             logger.error(f"获取K线数据失败: {e}")
-            return StockDataAdapter._mock_kline(days)
+            return []
 
     @staticmethod
     def get_realtime_quote(codes: List[str]) -> List[Dict[str, Any]]:
-        """获取实时行情 (腾讯财经 HTTPS)
+        """获取实时行情
 
-        根据 a-stock-data V3.1 官方实践：
-        - 使用 HTTPS + User-Agent 请求，稳定性远高于 HTTP
-        - 指数代码 (000001/000300/399006) 与股票代码统一处理
-        - 支持个股、指数、ETF 三种类型
+        数据源优先级: eltdx(TDX直连) > 腾讯财经 HTTPS > 返回空
+        支持个股、指数、ETF 三种类型
         """
+        # 优先使用 eltdx (TDX直连)，带超时保护
+        eltdx = _get_eltdx_adapter()
+        if eltdx:
+            try:
+                import concurrent.futures
+                logger.info(f"尝试 eltdx 获取实时行情: codes={codes}")
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(eltdx.get_realtime_quote, codes)
+                    results = future.result(timeout=5)  # 5秒超时
+                
+                if results:
+                    logger.info(f"eltdx 实时行情获取成功: {len(results)} 只股票")
+                    return results
+                else:
+                    logger.warning(f"eltdx 返回空数据，降级到腾讯财经")
+            except concurrent.futures.TimeoutError:
+                logger.warning(f"eltdx 实时行情超时(5s)，降级到腾讯财经")
+            except Exception as e:
+                logger.warning(f"eltdx 实时行情获取失败，降级到腾讯财经: error={e}")
+
+        # 降级到腾讯财经 HTTPS
         results = []
         for code in codes:
             # 归一化代码
@@ -162,10 +218,10 @@ class StockDataAdapter:
                 "market_cap": float(fields[44]) if len(fields) > 44 and fields[44] else None,
             })
 
-        # 全部失败时使用模拟数据
+        # 全部失败时返回空列表
         if not results and codes:
-            logger.warning("实时行情全部获取失败，使用模拟数据")
-            return StockDataAdapter.get_realtime_quote_mock(codes)
+            logger.error("实时行情全部获取失败，无可用数据")
+            return []
         return results
 
     @staticmethod
@@ -209,26 +265,11 @@ class StockDataAdapter:
                         "net_flow": float(parts[1]) / 1e8 if len(parts) > 1 and parts[1] else 0,
                     })
                 return result
-            logger.warning("北向资金 API 返回空数据，使用模拟数据")
-            return StockDataAdapter._mock_northbound_flow(days)
+            logger.warning("北向资金 API 返回空数据")
+            return []
         except Exception as e:
             logger.error(f"获取北向资金失败: {e}")
-            return StockDataAdapter._mock_northbound_flow(days)
-
-    @staticmethod
-    def _mock_northbound_flow(days: int = 30) -> List[Dict[str, Any]]:
-        """模拟北向资金数据（固定种子，保证一致性）"""
-        import numpy as np
-        from datetime import datetime, timedelta
-        rng = np.random.default_rng(seed=42)
-        results = []
-        for i in range(days):
-            d = (datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d")
-            results.append({
-                "date": d,
-                "net_flow": float(rng.uniform(-2e9, 2e9)),
-            })
-        return results
+            return []
 
     @staticmethod
     def get_stock_history(stock_code: str, start_date: str, end_date: str, freq: str = "daily", adjust: str = "qfq") -> Optional[pd.DataFrame]:
@@ -249,29 +290,6 @@ class StockDataAdapter:
         except Exception as e:
             logger.error(f"获取历史数据失败: {e}")
             return None
-
-    @staticmethod
-    def get_realtime_quote_mock(codes: List[str]) -> List[Dict[str, Any]]:
-        """模拟实时行情数据 (开发阶段降级，固定种子保证一致性)"""
-        import numpy as np
-        rng = np.random.default_rng(seed=42)
-        results = []
-        for code in codes:
-            price = rng.uniform(20, 200)
-            change = rng.uniform(-5, 5)
-            results.append({
-                "code": code,
-                "name": f"股票{code}",
-                "price": round(price, 2),
-                "change": round(change, 2),
-                "change_pct": round(change / max(price, 1) * 100, 2),
-                "volume": int(rng.uniform(1e6, 1e8)),
-                "turnover": round(rng.uniform(1e8, 1e10) / 1e8, 2),
-                "pe": round(rng.uniform(10, 50), 2),
-                "pb": round(rng.uniform(1, 10), 2),
-                "market_cap": round(rng.uniform(1e10, 1e12) / 1e8, 2),
-            })
-        return results
 
     @staticmethod
     def search_stock(keyword: str) -> List[Dict[str, str]]:
@@ -305,8 +323,7 @@ class StockDataAdapter:
             return results[:20]
         except Exception as e:
             logger.error(f"搜索股票失败: {e}")
-            # 返回模拟搜索结果
-            return [{"code": keyword.ljust(6, "0")[:6], "name": f"搜索:{keyword}"}] if keyword else []
+            return []
 
     @staticmethod
     def _fetch_index_kline_tencent(code: str, days: int = 365):
@@ -381,37 +398,6 @@ class StockDataAdapter:
         except Exception as e:
             logger.error(f"腾讯指数K线解析失败 {full_code}: {e}")
             return None
-
-    @staticmethod
-    def _mock_kline(days: int = 365) -> List[Dict[str, Any]]:
-        """生成模拟K线数据 (开发阶段)"""
-        import numpy as np
-        np.random.seed(123)
-
-        price = 50.0
-        results = []
-        for i in range(days, 0, -1):
-            change = np.random.normal(0.0002, 0.018)
-            price *= (1 + change)
-            high = price * (1 + abs(np.random.normal(0, 0.01)))
-            low = price * (1 - abs(np.random.normal(0, 0.01)))
-            open_p = low + np.random.random() * (high - low)
-
-            import datetime
-            d = datetime.date.today() - datetime.timedelta(days=i)
-            if d.weekday() >= 5:
-                continue
-
-            results.append({
-                "date": d.isoformat(),
-                "open": round(float(open_p), 2),
-                "close": round(float(price), 2),
-                "high": round(float(high), 2),
-                "low": round(float(low), 2),
-                "volume": int(abs(np.random.normal(5000000, 2000000))),
-                "amount": int(abs(np.random.normal(5000000, 2000000)) * price),
-            })
-        return results
 
     @staticmethod
     def _apply_adjust(

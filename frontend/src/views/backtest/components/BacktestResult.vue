@@ -132,45 +132,8 @@
         />
       </div>
 
-      <!-- 交易明细 -->
-      <div class="trades-table">
-        <h4 class="chart-title">交易明细</h4>
-        <el-table :data="result.trades" stripe size="small" max-height="300" style="width: 100%">
-          <el-table-column prop="date" label="日期" width="110" />
-          <el-table-column prop="type" label="类型" width="80">
-            <template #default="{ row }">
-              <el-tag :type="row.type === 'buy' ? 'danger' : 'success'" size="small">
-                {{ row.type === 'buy' ? '买入' : '卖出' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="price" label="价格" width="100">
-            <template #default="{ row }">{{ row.price.toFixed(2) }}</template>
-          </el-table-column>
-          <el-table-column prop="volume" label="数量" width="100">
-            <template #default="{ row }">{{ Math.round(row.volume).toLocaleString() }} 股</template>
-          </el-table-column>
-          <el-table-column prop="cost" label="费用" width="90">
-            <template #default="{ row }">
-              <span v-if="row.cost != null" style="color: #e6a23c">
-                {{ row.cost.toFixed(2) }}
-              </span>
-              <span v-else style="color: #c0c4cc">--</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="profit" label="盈亏" min-width="120">
-            <template #default="{ row }">
-              <span
-                v-if="row.profit !== undefined"
-                :style="{ color: getChangeColor(row.profit) }"
-              >
-                {{ row.profit >= 0 ? '+' : '' }}{{ formatPercent(row.profit) }}
-              </span>
-              <span v-else style="color: #c0c4cc">--</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
+      <!-- 操作明细 -->
+      <OperationTable :trades="result.trades" />
     </template>
   </div>
 </template>
@@ -192,6 +155,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { useBacktestStore } from '@/store/useBacktestStore'
 import DataCard from '@/components/common/DataCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import OperationTable from './OperationTable.vue'
 import { formatPercent, getChangeColor } from '@/utils/formatters'
 
 use([

@@ -75,6 +75,20 @@
               </template>
               <el-slider v-model="store.topP" :min="0.5" :max="1.0" :step="0.05" />
             </el-form-item>
+            <el-form-item>
+              <template #label>
+                <span class="param-label">采样次数</span>
+                <ParamTooltip
+                  description="模型对同一段K线进行多次独立采样预测，最终取平均值作为输出。采样次数越多，预测结果越稳定、噪声越小，但推理时间线性增长。"
+                  :recommendations="[
+                    { scenario: '快速预览', value: '1 次（最快）' },
+                    { scenario: '常规分析', value: '2 - 3 次' },
+                    { scenario: '精细预测', value: '4 - 5 次（最稳定）' },
+                  ]"
+                />
+              </template>
+              <el-slider v-model="store.sampleCount" :min="1" :max="5" :step="1" :format-tooltip="(v: number) => `${v} 次`" />
+            </el-form-item>
           </el-form>
         </el-card>
       </el-col>
@@ -99,6 +113,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue'
+defineOptions({ name: 'KronosPrediction' })
 import { useKronosStore } from '@/store/useKronosStore'
 import PredictionInput from './components/PredictionInput.vue'
 import PredictionChart from './components/PredictionChart.vue'

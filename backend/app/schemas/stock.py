@@ -18,12 +18,12 @@ class KlineItem(BaseModel):
 class RealtimeQuoteResponse(BaseModel):
     """实时行情"""
     code: str
-    name: str
+    name: str = ""
     price: float
     change: float
     change_pct: float
     volume: float
-    turnover: float
+    turnover: float = 0.0
     pe: Optional[float] = None
     pb: Optional[float] = None
     market_cap: Optional[float] = None

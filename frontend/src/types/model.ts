@@ -1,4 +1,7 @@
-export type ModelType = 'lightgbm' | 'gru'
+export type ModelType =
+  | 'lightgbm' | 'xgboost' | 'catboost' | 'linear' | 'doubleensemble'
+  | 'mlp' | 'lstm' | 'gru' | 'transformer' | 'tcn'
+  | 'tcts' | 'hist' | 'igmtf' | 'krnn' | 'sandwich' | 'add' | 'adarnn'
 
 export interface ModelConfig {
   model_type: ModelType
@@ -31,4 +34,5 @@ export interface FactorInfo {
   name: string
   description: string
   category: string
+  formula: string
 }

@@ -17,7 +17,7 @@ dataset:
         end_time: "2024-12-31"
         fit_start_time: "2010-01-01"
         fit_end_time: "2021-12-31"
-        instruments: csi300
+        instruments: all
         infer_processors: []
         learn_processors:
           - class: DropnaLabel

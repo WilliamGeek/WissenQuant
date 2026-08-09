@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import BacktestConfig from './components/BacktestConfig.vue'
+defineOptions({ name: 'Backtest' })
 import BacktestResult from './components/BacktestResult.vue'
 
 function onExecuted() {

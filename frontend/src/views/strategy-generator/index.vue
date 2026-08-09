@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+defineOptions({ name: 'StrategyGenerator' })
 import StrategyInput from './components/StrategyInput.vue'
 import CodeOutput from './components/CodeOutput.vue'
 import CodeConverter from './components/CodeConverter.vue'

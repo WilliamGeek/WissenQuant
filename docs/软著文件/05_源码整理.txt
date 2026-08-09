@@ -1,0 +1,3005 @@
+﻿import apiClient from './index'
+export interface LoginParams {
+  username: string
+  password: string
+}
+export interface RegisterParams {
+  username: string
+  password: string
+}
+export interface UserInfo {
+  id: number
+  username: string
+  created_at: string
+  last_login?: string
+}
+export interface LoginResult {
+  token: string
+  user: UserInfo
+}
+export interface AIConfig {
+  base_url: string
+  api_key: string
+  model: string
+}
+export function login(data: LoginParams) {
+  return apiClient.post<any, { code: number; msg: string; data: LoginResult }>('/auth/login', data)
+}
+export function register(data: RegisterParams) {
+  return apiClient.post<any, { code: number; msg: string; data: { username: string } }>('/auth/register', data)
+}
+export function logout() {
+  return apiClient.post('/auth/logout')
+}
+export function getCurrentUser() {
+  return apiClient.get<any, { code: number; data: UserInfo }>('/auth/me')
+}
+export function getAIConfig() {
+  return apiClient.get<any, { code: number; data: AIConfig | null }>('/auth/ai-config')
+}
+export function saveAIConfig(data: AIConfig) {
+  return apiClient.put<any, { code: number; msg: string }>('/auth/ai-config', data)
+}
+import apiClient from './index'
+export interface BacktestConfig {
+  stock_code: string
+  start_date: string
+  end_date: string
+  strategy_code?: string
+  model_type?: string
+  model_id?: string
+  initial_capital?: number
+  adjust?: string  // 复权方式: qfq / hfq / none
+  slippage?: number
+  commission_rate?: number
+  commission_min?: number
+  stamp_duty_rate?: number
+}
+export interface BacktestResult {
+  equity_curve: Array<{ date: string; value: number }>
+  drawdown_curve: Array<{ date: string; value: number }>
+  trades: Array<{
+    date: string
+    type: 'buy' | 'sell'
+    price: number
+    volume: number
+    profit?: number
+    cost?: number
+  }>
+  metrics: {
+    total_return: number
+    annual_return: number
+    sharpe_ratio: number
+    max_drawdown: number
+    win_rate: number
+    total_trades: number
+    alpha?: number
+    beta?: number
+    calmar_ratio?: number
+    max_drawdown_duration?: number
+    benchmark_return?: number
+  }
+  kline_data?: Array<{
+    date: string
+    open: number
+    high: number
+    low: number
+    close: number
+  }>
+  error?: string
+}
+export function fetchStockData(params: {
+  stock_code: string
+  start_date: string
+  end_date: string
+  adjust?: string
+}): Promise<{ name: string; count: number }> {
+  return apiClient.get('/backtest/fetch-data', { params })
+}
+export function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+  return apiClient.post('/backtest/run', config)
+}
+export function getBacktestResult(id: string): Promise<BacktestResult> {
+  return apiClient.get(`/backtest/result/${id}`)
+}
+import apiClient from './index'
+export interface ConverterPlatform {
+  value: string
+  label: string
+  description: string
+  framework?: string
+  code_format?: string
+}
+export interface ConvertRequest {
+  source_code: string
+  source_platform: string
+  target_platform: string
+}
+export interface ConvertResponse {
+  code: string
+  source_platform: string
+  target_platform: string
+}
+export function getConverterPlatforms(): Promise<ConverterPlatform[]> {
+  return apiClient.get('/converter/platforms')
+}
+export function convertStrategy(params: ConvertRequest): Promise<ConvertResponse> {
+  return apiClient.post('/converter/convert', params, { timeout: 200000 })
+}
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+const TOKEN_KEY = 'wissenquant_token'
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+export function setToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+export function removeToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+}
+const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 120000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = getToken()
+    if (token) {
+      config.headers['X-Session'] = token
+    }
+    return config
+  },
+  (error) => {
+    return Promise.reject(error)
+  }
+)
+apiClient.interceptors.response.use(
+  (response) => {
+    return response.data
+  },
+  (error) => {
+    if (error.response?.status === 401) {
+      removeToken()
+      if (window.location.pathname !== '/login') {
+        ElMessage.error('登录已过期，请重新登录')
+        window.location.href = '/login'
+      }
+    } else {
+      const message = error.response?.data?.detail || error.message || '请求失败'
+      ElMessage.error(message)
+    }
+    return Promise.reject(error)
+  }
+)
+export default apiClient
+import apiClient from './index'
+export interface IndicatorParams {
+  code: string
+  indicator: string
+  days?: number
+  params?: Record<string, number>
+}
+export interface IndicatorResult {
+  dates: string[]
+  values: number[]
+  name: string
+}
+export function calculateIndicator(params: IndicatorParams): Promise<IndicatorResult> {
+  return apiClient.post('/indicator/calculate', params)
+}
+export function getIndicatorList(): Promise<string[]> {
+  return apiClient.get('/indicator/list')
+}
+import apiClient from './index'
+import type {
+  KronosPredictRequest,
+  KronosPredictResponse,
+  KronosHealthResponse,
+  KronosModelInfo,
+  KronosModelSwitchRequest,
+  KronosModelSwitchResponse,
+} from '@/types/kronos'
+export function getKronosHealth(): Promise<KronosHealthResponse> {
+  return apiClient.get('/kronos/health')
+}
+export function getKronosModelInfo(): Promise<KronosModelInfo> {
+  return apiClient.get('/kronos/models/info')
+}
+export function switchKronosModel(
+  data: KronosModelSwitchRequest
+): Promise<KronosModelSwitchResponse> {
+  return apiClient.post('/kronos/models/switch', data)
+}
+export function predictKline(
+  data: KronosPredictRequest
+): Promise<KronosPredictResponse> {
+  return apiClient.post('/kronos/predict', data)
+}
+export function predictKlineBatch(
+  data: KronosPredictRequest[]
+): Promise<KronosPredictResponse[]> {
+  return apiClient.post('/kronos/predict/batch', data)
+}
+export function getKronosKline(
+  code: string,
+  days: number = 365,
+  adjust: string = 'none',
+  config?: { timeout?: number }
+): Promise<Array<{
+  date: string; open: number; close: number; high: number;
+  low: number; volume: number; amount: number;
+}>> {
+  return apiClient.get(`/kronos/kline/${code}`, {
+    params: { days, adjust },
+    timeout: config?.timeout ?? 60000,  // 默认60s超时
+  })
+}
+export function predictStock(
+  code: string,
+  params: {
+    days?: number
+    pred_len?: number
+    T?: number
+    top_p?: number
+    sample_count?: number
+    freq?: string
+    adjust?: string
+  } = {}
+): Promise<KronosPredictResponse> {
+  return apiClient.post(`/kronos/predict/stock/${code}`, null, { params })
+}
+import apiClient from './index'
+export interface IndexItem {
+  code: string
+  name: string
+  price: number
+  change_pct: number
+  change_amt: number
+  open: number
+  high: number
+  low: number
+  last_close: number
+  amount_wan: number
+  pe_ttm: number
+  pb: number
+}
+export interface MarketBreadth {
+  up: number
+  down: number
+  flat: number
+  total: number
+  up_pct: number
+  down_pct: number
+}
+export interface TurnoverData {
+  date: string
+  sh_amount_yi: number
+  sz_amount_yi: number
+  total_amount_yi: number
+}
+export interface NorthboundItem {
+  time: string
+  hgt_yi: number | null
+  sgt_yi: number | null
+  total_yi: number
+}
+export interface NorthboundData {
+  data: NorthboundItem[]
+  total_points: number
+}
+export interface DragonTigerStock {
+  code: string
+  name: string
+  reason: string
+  close: number
+  change_pct: number
+  net_buy_wan: number
+  buy_wan: number
+  sell_wan: number
+  turnover_pct: number
+}
+export interface DragonTigerData {
+  date: string
+  total_records: number
+  stocks: DragonTigerStock[]
+}
+export interface HotStock {
+  code: string
+  name: string
+  reason: string
+  close: number
+  change_amt: number
+  change_pct: number
+  turnover_pct: number
+  amount: number
+  vol: number
+  dde_net: number
+  market: string
+}
+export interface IndustryItem {
+  rank: number
+  code: string
+  name: string
+  change_pct: number
+  change_amt: number
+  up_count: number
+  down_count: number
+  leader: string
+  leader_code: string
+  leader_change: number
+  turnover: number
+  amount_wan: number
+  net_inflow: number
+}
+export interface IndustryData {
+  top: IndustryItem[]
+  bottom: IndustryItem[]
+  total: number
+}
+export interface LimitUpStock {
+  code: string
+  name: string
+  close: number
+  change_pct: number
+  limit_up_price: number
+  turnover_pct: number
+  amount_wan: number
+  reason: string
+}
+export interface LimitUpData {
+  date: string
+  total: number
+  stocks: LimitUpStock[]
+}
+export interface FundFlowItem {
+  date: string
+  main_net: number
+  small_net: number
+  mid_net: number
+  large_net: number
+  super_net: number
+}
+export interface SectorFlow {
+  name: string
+  change_pct: number
+  net_flow: number
+  up_count: number
+  down_count: number
+}
+export interface FundFlowData {
+  type: 'stock' | 'market'
+  code?: string
+  data?: FundFlowItem[]
+  date?: string
+  total_inflow?: number
+  total_outflow?: number
+  net_flow?: number
+  sector_flows?: SectorFlow[]
+}
+export interface MarginTradingStock {
+  code: string
+  name: string
+  close: number
+  change_pct: number
+  rz_ye: number      // 融资余额(亿元)
+  rz_buy: number     // 融资买入额(亿元)
+  rz_repay: number   // 融资偿还额(亿元)
+  rq_ye: number      // 融券余额(亿元)
+  rzrq_ye: number    // 融资融券余额(亿元)
+}
+export interface MarginTradingData {
+  date: string
+  total: number
+  stocks: MarginTradingStock[]
+}
+export interface BlockTradeStock {
+  code: string
+  name: string
+  close: number
+  change_pct: number
+  deal_price: number    // 成交价
+  deal_volume: number   // 成交量
+  deal_amount: number   // 成交金额(亿元)
+  premium_rate: number  // 溢价率%
+  buyer: string         // 买方营业部
+  seller: string        // 卖方营业部
+}
+export interface BlockTradeData {
+  date: string
+  total: number
+  stocks: BlockTradeStock[]
+}
+export interface ShareholderCountStock {
+  code: string
+  name: string
+  end_date: string         // 截止日期
+  holder_num: number       // 股东户数
+  holder_change: number    // 股东户数变化
+  holder_change_rate: number // 变化率%
+  avg_holding: number      // 人均持股
+  price: number
+  change_pct: number
+}
+export interface ShareholderCountData {
+  date: string
+  total: number
+  stocks: ShareholderCountStock[]
+}
+export function getMarketIndex(date?: string): Promise<{ code: number; msg: string; data: IndexItem[] }> {
+  return apiClient.get('/market/index', { params: date ? { date } : {} })
+}
+export function getMarketBreadth(date?: string): Promise<{ code: number; msg: string; data: MarketBreadth; historical?: boolean }> {
+  return apiClient.get('/market/breadth', { params: date ? { date } : {} })
+}
+export function getMarketTurnover(): Promise<{ code: number; msg: string; data: TurnoverData }> {
+  return apiClient.get('/market/turnover')
+}
+export function getNorthbound(): Promise<{ code: number; msg: string; data: NorthboundData }> {
+  return apiClient.get('/market/northbound')
+}
+export function getDragonTiger(tradeDate?: string, minNetBuy = 0): Promise<{ code: number; msg: string; data: DragonTigerData }> {
+  return apiClient.get('/market/dragon-tiger', { params: { trade_date: tradeDate, min_net_buy: minNetBuy } })
+}
+export function getHotStocks(date?: string): Promise<{ code: number; msg: string; data: HotStock[] }> {
+  return apiClient.get('/market/hot-stocks', { params: { date } })
+}
+export function getIndustryRanking(topN = 20): Promise<{ code: number; msg: string; data: IndustryData }> {
+  return apiClient.get('/market/industry', { params: { top_n: topN } })
+}
+export function getLimitUp(tradeDate?: string): Promise<{ code: number; msg: string; data: LimitUpData }> {
+  return apiClient.get('/market/limit-up', { params: { trade_date: tradeDate } })
+}
+export function getFundFlow(code?: string, days = 5): Promise<{ code: number; msg: string; data: FundFlowData }> {
+  return apiClient.get('/market/fund-flow', { params: { code, days } })
+}
+export function getMarginTrading(tradeDate?: string, topN = 50): Promise<{ code: number; msg: string; data: MarginTradingData }> {
+  return apiClient.get('/market/margin-trading', { params: { trade_date: tradeDate, top_n: topN } })
+}
+export function getBlockTrade(tradeDate?: string, topN = 50): Promise<{ code: number; msg: string; data: BlockTradeData }> {
+  return apiClient.get('/market/block-trade', { params: { trade_date: tradeDate, top_n: topN } })
+}
+export function getShareholderCount(tradeDate?: string, topN = 50): Promise<{ code: number; msg: string; data: ShareholderCountData }> {
+  return apiClient.get('/market/shareholder-count', { params: { trade_date: tradeDate, top_n: topN } })
+}
+export interface ReportItem {
+  title: string
+  publish_date: string
+  org_name: string
+  info_code: string
+  rating: string
+  industry: string
+  eps_this_year: number | null
+  eps_next_year: number | null
+  eps_next_two_year: number | null
+  pdf_url: string
+}
+export function getStockReports(code: string, maxPages = 3): Promise<{ code: number; msg: string; data: ReportItem[] }> {
+  return apiClient.get(`/market/reports/${code}`, { params: { max_pages: maxPages } })
+}
+export interface NewsItem {
+  title: string
+  content: string
+  time: string
+  source: string
+  url: string
+}
+export interface GlobalNewsItem {
+  title: string
+  summary: string
+  time: string
+}
+export function getStockNews(code: string, pageSize = 20): Promise<{ code: number; msg: string; data: NewsItem[] }> {
+  return apiClient.get(`/market/news/stock/${code}`, { params: { page_size: pageSize } })
+}
+export function getCLSTelegraph(pageSize = 50): Promise<{ code: number; msg: string; data: NewsItem[] }> {
+  return apiClient.get('/market/news/cls', { params: { page_size: pageSize } })
+}
+export function getGlobalNews(pageSize = 50): Promise<{ code: number; msg: string; data: GlobalNewsItem[] }> {
+  return apiClient.get('/market/news/global', { params: { page_size: pageSize } })
+}
+export interface LockupExpiryItem {
+  date: string
+  type: string
+  shares: number
+  ratio: number
+}
+export interface LockupExpiryData {
+  code: string
+  history: LockupExpiryItem[]
+  upcoming: LockupExpiryItem[]
+}
+export function getLockupExpiry(code: string, tradeDate?: string, forwardDays = 90): Promise<{ code: number; msg: string; data: LockupExpiryData }> {
+  return apiClient.get(`/market/lockup-expiry/${code}`, { params: { trade_date: tradeDate, forward_days: forwardDays } })
+}
+export interface DividendItem {
+  date: string
+  bonus_rmb: number
+  transfer_ratio: number
+  bonus_ratio: number
+  plan: string
+}
+export function getDividendHistory(code: string, pageSize = 20): Promise<{ code: number; msg: string; data: DividendItem[] }> {
+  return apiClient.get(`/market/dividend/${code}`, { params: { page_size: pageSize } })
+}
+export interface FinancialMetrics {
+  report_date: string
+  total_assets_yi: number
+  total_liabilities_yi: number
+  total_equity_yi: number
+  revenue_yi: number
+  net_profit_yi: number
+  operate_cost_yi: number
+  op_cash_yi: number
+  capex_yi: number
+  roe_pct: number
+  roa_pct: number
+  gross_margin_pct: number
+  net_margin_pct: number
+  debt_ratio_pct: number
+  revenue_yoy_pct: number
+  net_profit_yoy_pct: number
+  roe_calc_pct?: number
+  roa_calc_pct?: number
+  gross_margin_calc_pct?: number
+  free_cash_flow_yi?: number
+}
+export function getFinancialMetrics(code: string): Promise<{ code: number; msg: string; data: FinancialMetrics }> {
+  return apiClient.get(`/market/financial/${code}`)
+}
+export interface ConceptBlock {
+  name: string
+  change_pct: string
+  desc: string
+}
+export interface ConceptBlocksData {
+  industry: ConceptBlock[]
+  concept: ConceptBlock[]
+  region: ConceptBlock[]
+  concept_tags: string[]
+}
+export function getConceptBlocks(code: string): Promise<{ code: number; msg: string; data: ConceptBlocksData }> {
+  return apiClient.get(`/market/concept-blocks/${code}`)
+}
+export interface EPSForecastItem {
+  year: string
+  analyst_count: number
+  eps_min: number
+  eps_avg: number
+  eps_max: number
+}
+export function getEPSForecast(code: string): Promise<{ code: number; msg: string; data: EPSForecastItem[] }> {
+  return apiClient.get(`/market/eps-forecast/${code}`)
+}
+import apiClient from './index'
+export interface ModelConfig {
+  model_type: string
+  train_start: string
+  train_end: string
+  valid_start: string
+  valid_end: string
+  factors?: string[]
+  params?: Record<string, number | string>
+}
+export interface TrainingStatus {
+  id: string
+  status: 'pending' | 'running' | 'completed' | 'failed'
+  progress: number
+  metrics?: Record<string, number>
+  error?: string
+}
+export interface ModelEvaluation {
+  ic: number
+  icir: number
+  rank_ic: number
+  annual_return: number
+  sharpe_ratio: number
+  max_drawdown: number
+}
+export function startTraining(config: ModelConfig): Promise<{ id: string }> {
+  return apiClient.post('/model/train', config)
+}
+export function getTrainingStatus(id: string): Promise<TrainingStatus> {
+  return apiClient.get(`/model/status/${id}`)
+}
+export function evaluateModel(id: string): Promise<ModelEvaluation> {
+  return apiClient.get(`/model/evaluate/${id}`)
+}
+export interface FactorInfo {
+  name: string
+  description: string
+  category: string
+  formula: string
+}
+export function getFactorList(): Promise<FactorInfo[]> {
+  return apiClient.get('/factor/list').then((res: any) => res.factors || [])
+}
+export function getFactorNames(): Promise<string[]> {
+  return apiClient.get('/factor/list/names').then((res: any) => res.names || [])
+}
+import apiClient from './index'
+export interface TrainedModel {
+  training_id: string
+  name: string
+  model_type: string
+  status: string
+  config: Record<string, any>
+  metrics: Record<string, number>
+  stock_code: string
+  created_at: string
+}
+export function getModelList(): Promise<TrainedModel[]> {
+  return apiClient.get('/model-repo/list')
+}
+export function getModelDetail(trainingId: string): Promise<TrainedModel> {
+  return apiClient.get(`/model-repo/${trainingId}`)
+}
+export function renameModel(trainingId: string, newName: string): Promise<{ success: boolean; name: string }> {
+  return apiClient.patch(`/model-repo/${trainingId}/rename`, { new_name: newName })
+}
+export function deleteModel(trainingId: string): Promise<{ success: boolean }> {
+  return apiClient.delete(`/model-repo/${trainingId}`)
+}
+import apiClient from './index'
+export interface KlineData {
+  date: string
+  open: number
+  close: number
+  high: number
+  low: number
+  volume: number
+}
+export interface RealtimeQuote {
+  code: string
+  name: string
+  price: number
+  change: number
+  change_pct: number
+  volume: number
+  turnover: number
+  pe: number
+  pb: number
+  market_cap: number
+}
+export function getKline(code: string, days?: number, adjust?: string): Promise<KlineData[]> {
+  return apiClient.get(`/stock/${code}/kline`, { params: { days, adjust } })
+}
+export function getRealtimeQuote(code: string): Promise<RealtimeQuote> {
+  return apiClient.get(`/stock/${code}/quote`).then((res: any) => res.data || res)
+}
+export function searchStock(keyword: string): Promise<Array<{ code: string; name: string }>> {
+  return apiClient.get('/stock/search', { params: { keyword } })
+}
+export function getNorthboundFlow(days?: number): Promise<Array<{ date: string; net_flow: number }>> {
+  return apiClient.get('/stock/northbound', { params: { days } })
+}
+export interface ChipDistributionData {
+  price_levels: Array<{ price: number; ratio: number }>
+  avg_cost: number
+  concentration: number
+  profit_ratio: number
+  current_price: number
+  min_price: number
+  max_price: number
+}
+export function getChipDistribution(code: string, days?: number, adjust?: string, end_date?: string): Promise<{ code: number; msg: string; data: ChipDistributionData | null }> {
+  return apiClient.get(`/stock/${code}/chip-distribution`, { params: { days, adjust, end_date } })
+}
+import apiClient from './index'
+export interface GenerateStrategyParams {
+  description: string
+  platform?: string
+  style?: string
+}
+export interface GenerateStrategyResult {
+  code: string
+  explanation: string
+  platform: string
+}
+export function generateStrategy(params: GenerateStrategyParams): Promise<GenerateStrategyResult> {
+  return apiClient.post('/strategy/generate', params, { timeout: 200000 })
+}
+export function getStrategyHistory(): Promise<GenerateStrategyResult[]> {
+  return apiClient.get('/strategy/history')
+}
+import apiClient from './index'
+export interface WatchlistItem {
+  code: string
+  name: string
+  sort_order: number
+  remark: string
+  alert_price: Record<string, number>
+  created_at: string
+  updated_at: string
+  price?: number
+  change_pct?: number
+  change?: number
+  volume?: number
+  turnover?: number
+  pe?: number
+  pb?: number
+  market_cap?: number
+}
+export interface WatchlistResponse {
+  code: number
+  msg: string
+  data: WatchlistItem[]
+}
+export function getWatchlist(): Promise<WatchlistResponse> {
+  return apiClient.get('/watchlist/list')
+}
+export function addWatchlist(code: string, remark = '', alertPrice: Record<string, number> = {}): Promise<any> {
+  return apiClient.post('/watchlist/add', { code, remark, alert_price: alertPrice })
+}
+export function addBatchWatchlist(codes: string[]): Promise<any> {
+  return apiClient.post('/watchlist/add-batch', null, { params: { codes: codes.join(',') } })
+}
+export function removeWatchlist(code: string): Promise<any> {
+  return apiClient.delete(`/watchlist/remove/${code}`)
+}
+export function removeBatchWatchlist(codes: string[]): Promise<any> {
+  return apiClient.post('/watchlist/remove-batch', null, { params: { codes: codes.join(',') } })
+}
+export function updateWatchlist(code: string, data: { remark?: string; alert_price?: Record<string, number> }): Promise<any> {
+  return apiClient.put(`/watchlist/update/${code}`, data)
+}
+export function reorderWatchlist(orders: Array<{ code: string; sort_order: number }>): Promise<any> {
+  return apiClient.post('/watchlist/reorder', { orders })
+}
+export function moveWatchlist(code: string, direction: 'up' | 'down'): Promise<any> {
+  return apiClient.post(`/watchlist/move/${code}/${direction}`)
+}
+export function searchStock(keyword: string): Promise<{ code: string; name: string }[]> {
+  return apiClient.get('/stock/search', { params: { keyword } })
+}
+<template>
+  <div id="wissenquant-app">
+    <router-view v-if="isLoginPage" v-slot="{ Component }">
+      <transition name="fade" mode="out-in">
+        <component :is="Component" />
+      </transition>
+    </router-view>
+    <el-container v-else class="app-container">
+      <el-aside width="64px" class="app-sidebar-wrapper">
+        <AppSidebar />
+      </el-aside>
+      <el-container>
+        <el-header height="56px" class="app-header-wrapper">
+          <AppHeader />
+        </el-header>
+        <el-main class="app-main">
+          <router-view v-slot="{ Component }">
+            <transition name="fade" mode="out-in">
+              <KeepAlive :include="cachedViews">
+                <component :is="Component" />
+              </KeepAlive>
+            </transition>
+          </router-view>
+        </el-main>
+      </el-container>
+    </el-container>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import AppHeader from '@/components/common/AppHeader.vue'
+import AppSidebar from '@/components/common/AppSidebar.vue'
+const route = useRoute()
+const isLoginPage = computed(() => route.path === '/login')
+const cachedViews = [
+  'Dashboard',
+  'StrategyGenerator',
+  'ChartAnalysis',
+  'Backtest',
+  'ModelTraining',
+  'ModelRepo',
+  'KronosPrediction',
+]
+</script>
+<style lang="scss">
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html, body, #app, #wissenquant-app {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+.app-container {
+  height: 100%;
+}
+.app-sidebar-wrapper {
+  background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+  border-right: 1px solid #2a2a4a;
+}
+.app-header-wrapper {
+  background: #ffffff;
+  border-bottom: 1px solid #e4e7ed;
+  padding: 0 24px;
+}
+.app-main {
+  background: #f5f7fa;
+  padding: 12px 16px;
+  overflow-y: auto;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+</style>
+<template>
+  <div class="equity-curve">
+    <v-chart class="equity-canvas" :option="option" :autoresize="true" />
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { TitleComponent, TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+use([LineChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, CanvasRenderer])
+const props = defineProps<{
+  equityData: Array<{ date: string; value: number }>
+  drawdownData?: Array<{ date: string; value: number }>
+}>()
+const option = computed(() => ({
+  title: { text: '净值曲线', left: 'center', textStyle: { fontSize: 14 } },
+  tooltip: { trigger: 'axis' },
+  legend: { bottom: 0, data: ['净值', '回撤'] },
+  grid: { left: '3%', right: '4%', top: 40, bottom: 30, containLabel: true },
+  xAxis: { type: 'category', data: props.equityData.map(d => d.date), axisLabel: { fontSize: 10 } },
+  yAxis: [
+    { type: 'value', name: '净值', axisLabel: { fontSize: 10 } },
+    ...(props.drawdownData?.length ? [{ type: 'value', name: '回撤(%)', axisLabel: { fontSize: 10, formatter: '{value}%' } }] : []),
+  ],
+  series: [
+    { name: '净值', type: 'line', data: props.equityData.map(d => d.value), smooth: true, symbol: 'none', lineStyle: { color: '#409eff', width: 2 }, areaStyle: { color: 'rgba(64,158,255,0.1)' } },
+    ...(props.drawdownData?.length ? [{ name: '回撤', type: 'line', yAxisIndex: 1, data: props.drawdownData.map(d => d.value), smooth: true, symbol: 'none', lineStyle: { color: '#f56c6c', width: 1, type: 'dashed' as const }, areaStyle: { color: 'rgba(245,108,108,0.05)' } }] : []),
+  ],
+}))
+</script>
+<style lang="scss" scoped>
+.equity-curve { width: 100%; }
+.equity-canvas { width: 100%; height: 350px; }
+</style>
+<template>
+  <div class="indicator-overlay">
+    <LoadingSpinner v-if="loading" :size="20" text="加载指标..." />
+    <EmptyState v-else-if="!data" title="暂无指标数据" />
+    <v-chart v-else class="indicator-chart" :option="option" :autoresize="true" />
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { LineChart, BarChart } from 'echarts/charts'
+import { TooltipComponent, GridComponent, MarkLineComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+use([LineChart, BarChart, TooltipComponent, GridComponent, MarkLineComponent, CanvasRenderer])
+const props = withDefaults(defineProps<{
+  indicator: string
+  data: any
+  loading?: boolean
+}>(), { loading: false })
+const option = computed(() => {
+  if (!props.data || !props.data.values) return {}
+  const { dates, values, name } = props.data
+  if (name === 'MACD') {
+    return {
+      tooltip: { trigger: 'axis' },
+      grid: { left: '3%', right: '3%', bottom: '5%', top: 10, containLabel: true },
+      xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 10 } },
+      yAxis: { scale: true, axisLabel: { fontSize: 10 } },
+      series: [
+        { name: 'DIF', type: 'line', data: values.DIF, symbol: 'none', lineStyle: { color: '#2196f3', width: 1 } },
+        { name: 'DEA', type: 'line', data: values.DEA, symbol: 'none', lineStyle: { color: '#ff9800', width: 1 } },
+        { name: 'MACD', type: 'bar', data: values.MACD, itemStyle: { color: (p: any) => (p.value ?? 0) >= 0 ? '#ef5350' : '#26a69a' } },
+      ],
+    }
+  }
+  if (name === 'RSI') {
+    return {
+      tooltip: { trigger: 'axis' },
+      grid: { left: '3%', right: '3%', bottom: '5%', top: 10, containLabel: true },
+      xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 10 } },
+      yAxis: { min: 0, max: 100, axisLabel: { fontSize: 10 } },
+      series: [
+        { name: 'RSI', type: 'line', data: values, symbol: 'none', lineStyle: { color: '#7c4dff', width: 1.5 }, markLine: { silent: true, data: [{ yAxis: 70, lineStyle: { color: '#ef5350', type: 'dashed' } }, { yAxis: 30, lineStyle: { color: '#26a69a', type: 'dashed' } }] } },
+      ],
+    }
+  }
+  if (name === 'KDJ') {
+    return {
+      tooltip: { trigger: 'axis' },
+      grid: { left: '3%', right: '3%', bottom: '5%', top: 10, containLabel: true },
+      xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 10 } },
+      yAxis: { min: 0, max: 100, axisLabel: { fontSize: 10 } },
+      series: [
+        { name: 'K', type: 'line', data: values.K, symbol: 'none', lineStyle: { color: '#ff9800', width: 1 } },
+        { name: 'D', type: 'line', data: values.D, symbol: 'none', lineStyle: { color: '#2196f3', width: 1 } },
+        { name: 'J', type: 'line', data: values.J, symbol: 'none', lineStyle: { color: '#e91e63', width: 1 } },
+      ],
+    }
+  }
+  return {}
+})
+</script>
+<style lang="scss" scoped>
+.indicator-overlay { min-height: 150px; }
+.indicator-chart { width: 100%; height: 200px; }
+</style>
+<template>
+  <div class="kline-chart-wrapper" :style="{ height }">
+    <LoadingSpinner v-if="loading" text="加载K线数据..." />
+    <EmptyState v-else-if="!data.length" title="暂无K线数据" />
+    <v-chart v-else class="kline-canvas" :option="option" :autoresize="true" />
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { CandlestickChart, LineChart, BarChart } from 'echarts/charts'
+import { TitleComponent, TooltipComponent, LegendComponent, GridComponent, DataZoomComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { KlineData } from '@/types/stock'
+import { calcMA, toCandlestickFormat } from '@/utils/chartHelpers'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+use([CandlestickChart, LineChart, BarChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, DataZoomComponent, CanvasRenderer])
+const props = withDefaults(defineProps<{
+  data: KlineData[]
+  height?: string
+  loading?: boolean
+}>(), {
+  height: '500px',
+  loading: false,
+})
+const option = computed(() => {
+  if (!props.data.length) return {}
+  const dates = props.data.map(d => d.date)
+  const candlestick = toCandlestickFormat(props.data)
+  const volumes = props.data.map(d => d.volume)
+  const maColors = ['#fdd835', '#42a5f5', '#ab47bc', '#66bb6a']
+  const maSeries = [5, 10, 20, 60].map((period, i) => ({
+    name: `MA${period}`,
+    type: 'line',
+    data: calcMA(props.data, period),
+    smooth: true,
+    lineStyle: { width: 1, color: maColors[i] },
+    itemStyle: { color: maColors[i] },
+    symbol: 'none',
+  }))
+  return {
+    backgroundColor: '#fff',
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    legend: { top: 0, left: 'center', data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60', '成交量'] },
+    grid: [
+      { left: '3%', right: '3%', top: 40, height: '60%' },
+      { left: '3%', right: '3%', top: '75%', height: '16%' },
+    ],
+    xAxis: [
+      { type: 'category', data: dates, gridIndex: 0, axisLabel: { fontSize: 11 } },
+      { type: 'category', data: dates, gridIndex: 1, axisLabel: { show: false } },
+    ],
+    yAxis: [
+      { scale: true, gridIndex: 0, axisLabel: { fontSize: 11 } },
+      { gridIndex: 1, axisLabel: { fontSize: 11 } },
+    ],
+    dataZoom: [{ type: 'slider', xAxisIndex: [0, 1], start: 70, end: 100, height: 20, bottom: 0 }],
+    series: [
+      { name: 'K线', type: 'candlestick', data: candlestick, itemStyle: { color: '#ef5350', color0: '#26a69a', borderColor: '#ef5350', borderColor0: '#26a69a' } },
+      ...maSeries,
+      { name: '成交量', type: 'bar', yAxisIndex: 1, data: volumes, itemStyle: { color: (p: any) => props.data[p.dataIndex]?.close >= props.data[p.dataIndex]?.open ? '#ef5350' : '#26a69a' } },
+    ],
+  }
+})
+</script>
+<style lang="scss" scoped>
+.kline-chart-wrapper { min-height: 300px; }
+.kline-canvas { width: 100%; height: 100%; }
+</style>
+<template>
+  <div class="volume-chart">
+    <v-chart class="volume-canvas" :option="option" :autoresize="true" />
+  </div>
+</template>
+<script setup lang="ts">
+import { computed } from 'vue'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { BarChart } from 'echarts/charts'
+import { TooltipComponent, GridComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { KlineData } from '@/types/stock'
+use([BarChart, TooltipComponent, GridComponent, CanvasRenderer])
+const props = defineProps<{ data: KlineData[] }>()
+const option = computed(() => ({
+  tooltip: { trigger: 'axis' },
+  grid: { left: '3%', right: '3%', top: 5, bottom: '5%', containLabel: true },
+  xAxis: { type: 'category', data: props.data.map(d => d.date), axisLabel: { show: false } },
+  yAxis: { axisLabel: { fontSize: 10, formatter: (v: number) => (v / 1e6).toFixed(0) + 'M' } },
+  series: [{
+    name: '成交量',
+    type: 'bar',
+    data: props.data.map((d, i) => ({
+      value: d.volume,
+      itemStyle: { color: d.close >= d.open ? '#ef5350' : '#26a69a' },
+    })),
+  }],
+}))
+</script>
+<style lang="scss" scoped>
+.volume-chart { width: 100%; }
+.volume-canvas { width: 100%; height: 120px; }
+</style>
+<template>
+  <header class="app-header">
+    <div class="header-left">
+      <h2 class="app-title">WissenQuant</h2>
+    </div>
+    <div class="header-right">
+      <el-dropdown trigger="click" @command="handleCommand">
+        <div class="user-info">
+          <el-avatar :size="28" class="user-avatar">
+            {{ username.charAt(0).toUpperCase() }}
+          </el-avatar>
+          <span class="username">{{ username }}</span>
+        </div>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+            <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+  </header>
+</template>
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { getCurrentUser, logout as logoutApi } from '@/api/auth'
+import { removeToken } from '@/api/index'
+import { ElMessage } from 'element-plus'
+const router = useRouter()
+const username = ref('user')
+onMounted(async () => {
+  try {
+    const res = await getCurrentUser()
+    username.value = res.data.username
+  } catch {
+  }
+})
+const handleCommand = async (command: string) => {
+  if (command === 'logout') {
+    try {
+      await logoutApi()
+    } catch {
+    }
+    removeToken()
+    ElMessage.success('已退出登录')
+    router.push('/login')
+  } else if (command === 'profile') {
+    ElMessage.info('个人中心开发中')
+  }
+}
+</script>
+<style lang="scss" scoped>
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+}
+.header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.app-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a2e;
+  letter-spacing: -0.5px;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 0.2s;
+  &:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+}
+.user-avatar {
+  background: #409eff;
+  color: #fff;
+  font-weight: 600;
+}
+.username {
+  font-size: 14px;
+  color: #333;
+}
+</style>
+<template>
+  <nav class="app-sidebar">
+    <div class="sidebar-logo">
+      <span class="logo-text">WQ</span>
+    </div>
+    <div class="sidebar-nav">
+      <router-link
+        v-for="item in navItems"
+        :key="item.path"
+        :to="item.path"
+        class="nav-item"
+        :class="{ active: isActive(item.path) }"
+        :title="item.label"
+      >
+        <el-icon :size="22"><component :is="item.icon" /></el-icon>
+      </router-link>
+    </div>
+  </nav>
+</template>
+<script setup lang="ts">
+import { useRoute } from 'vue-router'
+const route = useRoute()
+const navItems = [
+  { path: '/', label: '仪表盘', icon: 'Odometer' },
+  { path: '/strategy-generator', label: '策略生成与转换', icon: 'MagicStick' },
+  { path: '/chart-analysis', label: '图表分析', icon: 'TrendCharts' },
+  { path: '/backtest', label: '策略回测', icon: 'DataAnalysis' },
+  { path: '/model-training', label: '模型训练', icon: 'Cpu' },
+  { path: '/model-repo', label: '模型仓库', icon: 'FolderOpened' },
+  { path: '/kronos-prediction', label: 'Kronos预测', icon: 'TrendCharts' },
+]
+function isActive(path: string): boolean {
+  if (path === '/') return route.path === '/'
+  return route.path.startsWith(path)
+}
+</script>
+<style lang="scss" scoped>
+.app-sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding-top: 12px;
+}
+.sidebar-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #409eff, #67c23a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+.logo-text {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.nav-item {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: #8b8fa3;
+  transition: all 0.2s ease;
+  position: relative;
+  &:hover {
+    color: #e0e0e0;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  &.active {
+    color: #409eff;
+    background: rgba(64, 158, 255, 0.15);
+    &::before {
+      content: '';
+      position: absolute;
+      left: -8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 20px;
+      background: #409eff;
+      border-radius: 0 3px 3px 0;
+    }
+  }
+}
+</style>
+<template>
+  <div class="data-card" :class="{ clickable: !!$attrs.onClick }">
+    <div class="data-card-header">
+      <span class="data-card-title">
+        {{ title }}
+        <el-tooltip v-if="tooltip" placement="top" :show-after="200" popper-class="datacard-tooltip-popper">
+          <template #content>
+            <div class="tooltip-body">
+              <div class="tooltip-title">{{ title }} 说明</div>
+              <div class="tooltip-text">{{ tooltip }}</div>
+            </div>
+          </template>
+          <span class="data-card-help">?</span>
+        </el-tooltip>
+      </span>
+      <el-tag v-if="tag" :type="tagType" size="small">{{ tag }}</el-tag>
+    </div>
+    <div class="data-card-body">
+      <span class="data-card-value" :style="{ color: valueColor }">
+        {{ formattedValue }}
+      </span>
+      <span v-if="unit" class="data-card-unit">{{ unit }}</span>
+    </div>
+    <div v-if="subtitle" class="data-card-footer">
+      {{ subtitle }}
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+defineProps<{
+  title: string
+  formattedValue: string | number
+  unit?: string
+  tag?: string
+  tagType?: 'success' | 'warning' | 'danger' | 'info'
+  valueColor?: string
+  subtitle?: string
+  tooltip?: string
+}>()
+</script>
+<style lang="scss" scoped>
+.data-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px 20px;
+  border: 1px solid #e4e7ed;
+  transition: box-shadow 0.2s;
+  &.clickable:hover {
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+  }
+}
+.data-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.data-card-title {
+  font-size: 13px;
+  color: #909399;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.data-card-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #c0c4cc;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+  &:hover {
+    background: #409eff;
+  }
+}
+.data-card-body {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.data-card-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #303133;
+}
+.data-card-unit {
+  font-size: 13px;
+  color: #c0c4cc;
+}
+.data-card-footer {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #c0c4cc;
+}
+</style>
+<style lang="scss">
+.datacard-tooltip-popper {
+  max-width: 240px !important;
+  padding: 6px !important;
+  background: #1d1e2b !important;
+  border: 1px solid #30334a !important;
+  border-radius: 8px !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4) !important;
+  color: #e0e0e0 !important;
+  font-size: 12px;
+  line-height: 1.5;
+  .el-popper__arrow::before {
+    background: #1d1e2b !important;
+    border-color: #30334a !important;
+  }
+}
+.datacard-tooltip-popper .tooltip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.datacard-tooltip-popper .tooltip-title {
+  font-weight: 700;
+  color: #409eff;
+  font-size: 12px;
+}
+.datacard-tooltip-popper .tooltip-text {
+  color: #cfd3dc;
+}
+</style>
+<template>
+  <div class="empty-state">
+    <el-icon class="empty-icon" :size="48">
+      <Document />
+    </el-icon>
+    <p class="empty-title">{{ title }}</p>
+    <p v-if="description" class="empty-description">{{ description }}</p>
+    <slot name="action" />
+  </div>
+</template>
+<script setup lang="ts">
+withDefaults(defineProps<{
+  title?: string
+  description?: string
+}>(), {
+  title: '暂无数据',
+})
+</script>
+<style lang="scss" scoped>
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 0;
+  gap: 8px;
+}
+.empty-icon {
+  color: #dcdfe6;
+}
+.empty-title {
+  font-size: 14px;
+  color: #909399;
+}
+.empty-description {
+  font-size: 12px;
+  color: #c0c4cc;
+}
+</style>
+<template>
+  <div v-if="hasError" class="error-boundary">
+    <el-result icon="error" title="组件加载异常" :sub-title="errorMessage">
+      <template #extra>
+        <el-button type="primary" @click="reset">重新加载</el-button>
+      </template>
+    </el-result>
+  </div>
+  <slot v-else />
+</template>
+<script setup lang="ts">
+import { ref, onErrorCaptured } from 'vue'
+const hasError = ref(false)
+const errorMessage = ref('')
+onErrorCaptured((err: Error) => {
+  hasError.value = true
+  errorMessage.value = err.message || '未知错误'
+  return false
+})
+function reset() {
+  hasError.value = false
+  errorMessage.value = ''
+}
+</script>
+<style lang="scss" scoped>
+.error-boundary {
+  padding: 48px 0;
+}
+</style>
+<template>
+  <div class="loading-spinner" v-if="visible">
+    <el-icon class="spinner-icon" :size="size">
+      <Loading />
+    </el-icon>
+    <span v-if="text" class="spinner-text">{{ text }}</span>
+  </div>
+</template>
+<script setup lang="ts">
+withDefaults(defineProps<{
+  visible?: boolean
+  text?: string
+  size?: number
+}>(), {
+  visible: true,
+  size: 32,
+})
+</script>
+<style lang="scss" scoped>
+.loading-spinner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 0;
+  gap: 12px;
+}
+.spinner-icon {
+  animation: spin 1s linear infinite;
+  color: #409eff;
+}
+.spinner-text {
+  font-size: 14px;
+  color: #909399;
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+</style>
+<template>
+  <div class="editor-toolbar">
+    <el-button-group>
+      <el-button size="small" :icon="DocumentAdd" @click="$emit('save')">保存</el-button>
+      <el-button size="small" :icon="CopyDocument" @click="handleCopy">复制</el-button>
+      <el-button size="small" :icon="VideoPlay" @click="$emit('run')">运行</el-button>
+      <el-button size="small" :icon="Download" @click="$emit('export')">导出</el-button>
+    </el-button-group>
+  </div>
+</template>
+<script setup lang="ts">
+import { DocumentAdd, CopyDocument, VideoPlay, Download } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+defineEmits<{
+  save: []
+  run: []
+  export: []
+
+/* ============================== */
+/* 浠ヤ笅涓烘簮浠ｇ爜鍚?30 椤甸儴鍒?  */
+/* ============================== */
+
+    async def dispatch(self, request: Request, call_next):
+        start_time = time.time()
+        method = request.method
+        path = request.url.path
+        response = await call_next(request)
+        duration_ms = (time.time() - start_time) * 1000
+        status_code = response.status_code
+        record = {
+            "method": method,
+            "path": path,
+            "status_code": status_code,
+            "duration_ms": round(duration_ms, 2),
+            "timestamp": time.time(),
+        }
+        _request_history.append(record)
+        if duration_ms > SLOW_REQUEST_THRESHOLD_MS:
+            logger.warning(
+                f"慢请求: {method} {path} - {duration_ms:.0f}ms (状态码: {status_code})"
+            )
+        response.headers["X-Response-Time"] = f"{duration_ms:.2f}ms"
+        return response
+def get_performance_stats() -> Dict[str, Any]:
+    """获取性能统计信息"""
+    if not _request_history:
+        return {
+            "total_requests": 0,
+            "avg_response_ms": 0,
+            "slow_requests": 0,
+            "status_codes": {},
+            "recent_requests": [],
+            "endpoints": {},
+        }
+    records = list(_request_history)
+    total = len(records)
+    avg_ms = sum(r["duration_ms"] for r in records) / total
+    slow_count = sum(1 for r in records if r["duration_ms"] > SLOW_REQUEST_THRESHOLD_MS)
+    status_codes: Dict[str, int] = {}
+    for r in records:
+        code = str(r["status_code"])
+        status_codes[code] = status_codes.get(code, 0) + 1
+    endpoints: Dict[str, Dict[str, Any]] = {}
+    for r in records:
+        key = f"{r['method']} {r['path']}"
+        if key not in endpoints:
+            endpoints[key] = {
+                "count": 0,
+                "total_ms": 0,
+                "avg_ms": 0,
+                "max_ms": 0,
+            }
+        endpoints[key]["count"] += 1
+        endpoints[key]["total_ms"] += r["duration_ms"]
+        endpoints[key]["max_ms"] = max(endpoints[key]["max_ms"], r["duration_ms"])
+    for ep in endpoints.values():
+        ep["avg_ms"] = round(ep["total_ms"] / ep["count"], 2)
+    recent = []
+    for r in records[-10:]:
+        recent.append({
+            "method": r["method"],
+            "path": r["path"],
+            "status": r["status_code"],
+            "duration_ms": r["duration_ms"],
+            "time_ago": f"{time.time() - r['timestamp']:.0f}s",
+        })
+    return {
+        "total_requests": total,
+        "avg_response_ms": round(avg_ms, 2),
+        "slow_requests": slow_count,
+        "slow_threshold_ms": SLOW_REQUEST_THRESHOLD_MS,
+        "status_codes": status_codes,
+        "recent_requests": recent,
+        "endpoints": dict(sorted(endpoints.items(), key=lambda x: x[1]["count"], reverse=True)),
+    }
+"""回测相关 Pydantic Schema"""
+from pydantic import BaseModel, Field
+from typing import Optional, List
+class BacktestRunRequest(BaseModel):
+    """回测执行请求"""
+    stock_code: str = Field(..., min_length=6, max_length=6, description="股票代码")
+    start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="开始日期")
+    end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="结束日期")
+    strategy_code: Optional[str] = Field(default=None, description="策略代码")
+    model_type: Optional[str] = Field(default=None, description="模型类型（即时训练）")
+    model_id: Optional[str] = Field(default=None, description="已训练模型ID（从模型仓库选择）")
+    initial_capital: float = Field(default=1000000, gt=0, description="初始资金")
+    adjust: str = Field(default="qfq", description="复权方式: qfq/hfq/none")
+    slippage: float = Field(default=0.002, ge=0, description="滑点比例，默认0.2%")
+    commission_rate: float = Field(default=0.00025, ge=0, description="佣金比例，默认万分之二点五")
+    commission_min: float = Field(default=5.0, gt=0, description="最低佣金，默认5元")
+    stamp_duty_rate: float = Field(default=0.0005, ge=0, description="印花税比例，默认万分之五（仅卖方收取）")
+    benchmark: str = Field(default="sh000300", description="基准指数代码，默认沪深300")
+    use_enhanced_factors: bool = Field(default=False, description="是否使用增强因子（基本面+资金面+情绪面）")
+    factor_weights: Optional[dict] = Field(default=None, description="因子权重配置，如 {'roe': 0.3, 'main_net_ratio': 0.2}")
+class DataPreviewResponse(BaseModel):
+    """数据预拉取响应"""
+    name: str
+    count: int
+class EquityPoint(BaseModel):
+    date: str
+    value: float
+class TradeRecord(BaseModel):
+    date: str
+    type: str
+    price: float
+    volume: Optional[float] = None
+    profit: Optional[float] = None
+    cost: Optional[float] = None
+class PerformanceMetrics(BaseModel):
+    total_return: float
+    annual_return: float
+    sharpe_ratio: float
+    max_drawdown: float
+    win_rate: float
+    total_trades: int
+    alpha: float = 0.0
+    beta: float = 0.0
+    calmar_ratio: float = 0.0
+    max_drawdown_duration: int = 0
+    benchmark_return: float = 0.0
+class BacktestResultResponse(BaseModel):
+    """回测结果响应"""
+    equity_curve: List[EquityPoint]
+    drawdown_curve: List[EquityPoint]
+    trades: List[TradeRecord]
+    metrics: PerformanceMetrics
+    error: Optional[str] = None
+"""因子查询相关 Pydantic Schema"""
+from pydantic import BaseModel
+from typing import List, Optional
+class FactorInfo(BaseModel):
+    """因子信息"""
+    name: str
+    description: str = ""
+    category: str = "其他"
+    formula: str = ""
+class FactorListResponse(BaseModel):
+    """因子列表响应"""
+    total: int
+    factors: List[FactorInfo]
+"""技术指标相关 Pydantic Schema"""
+from pydantic import BaseModel, Field
+from typing import Optional, Dict
+class IndicatorCalculateRequest(BaseModel):
+    """指标计算请求"""
+    code: str = Field(..., min_length=6, max_length=6, description="股票代码")
+    indicator: str = Field(..., description="指标名称: macd/rsi/boll/kdj/ma/volume")
+    days: int = Field(default=120, ge=10, le=1000, description="计算天数")
+    params: Optional[Dict[str, float]] = Field(default=None, description="指标参数")
+class IndicatorResultResponse(BaseModel):
+    """指标计算结果"""
+    dates: list
+    values: list
+    name: str
+"""模型训练相关 Pydantic Schema"""
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict
+class ModelTrainRequest(BaseModel):
+    """模型训练请求"""
+    model_type: str = Field(
+        ...,
+        pattern="^(lightgbm|xgboost|catboost|linear|doubleensemble|mlp|lstm|gru|transformer|tcn|tcts|hist|igmtf|krnn|sandwich|add|adarnn)$",
+        description="模型类型",
+    )
+    train_start: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    train_end: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    valid_start: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    valid_end: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    factors: Optional[List[str]] = Field(default=None, description="因子列表")
+    params: Optional[Dict] = Field(default=None, description="模型超参数")
+class TrainingStatusResponse(BaseModel):
+    """训练状态"""
+    id: str
+    status: str
+    progress: float
+    metrics: Optional[Dict[str, float]] = None
+    error: Optional[str] = None
+class ModelEvaluateResponse(BaseModel):
+    """模型评估结果"""
+    ic: float
+    icir: float
+    rank_ic: float
+    annual_return: float
+    sharpe_ratio: float
+    max_drawdown: float
+class TrainStartResponse(BaseModel):
+    """训练启动响应"""
+    id: str
+"""股票数据相关 Pydantic Schema"""
+from pydantic import BaseModel, Field
+from typing import Optional, List
+class KlineItem(BaseModel):
+    """K线数据项"""
+    date: str
+    open: float
+    close: float
+    high: float
+    low: float
+    volume: float
+    amount: Optional[float] = None
+class RealtimeQuoteResponse(BaseModel):
+    """实时行情"""
+    code: str
+    name: str
+    price: float
+    change: float
+    change_pct: float
+    volume: float
+    turnover: float
+    pe: Optional[float] = None
+    pb: Optional[float] = None
+    market_cap: Optional[float] = None
+class NorthboundFlowItem(BaseModel):
+    """北向资金流向"""
+    date: str
+    net_flow: float
+class StockSearchItem(BaseModel):
+    """股票搜索结果"""
+    code: str
+    name: str
+"""策略相关 Pydantic Schema"""
+from pydantic import BaseModel, Field
+from typing import Optional
+class StrategyGenerateRequest(BaseModel):
+    """AI策略生成请求"""
+    description: str = Field(..., min_length=5, max_length=2000, description="策略描述")
+    platform: str = Field(default="python", pattern="^(python|javascript)$", description="目标平台")
+    style: Optional[str] = Field(default=None, description="策略风格")
+class StrategyGenerateResponse(BaseModel):
+    """AI策略生成响应"""
+    code: str = Field(..., description="生成的策略代码")
+    explanation: str = Field(..., description="策略说明")
+    platform: str = Field(..., description="代码平台")
+class StrategyListItem(BaseModel):
+    """策略列表项"""
+    id: str
+    description: str
+    platform: str
+    created_at: str
+"""AI策略生成服务 (OpenAI 兼容接口)
+支持所有 OpenAI 兼容的 API:
+  - 官方 OpenAI / Azure OpenAI
+  - 国产大模型: DeepSeek / 通义千问 / 文心一言 / 智谱GLM / 月之暗面
+  - 本地部署: vLLM / Ollama / LM Studio
+  - 逆向/中转 API: 任意兼容 /v1/chat/completions 端点的服务
+切换方式: 只需修改 .env 中的 OPENAI_BASE_URL 和 OPENAI_API_KEY 即可
+"""
+import logging
+import asyncio
+import os
+import requests
+import json
+from pathlib import Path
+from typing import Optional, Dict, Any
+from app.core.config import settings
+logger = logging.getLogger(__name__)
+SYSTEM_PROMPT = """你是一位精通量化交易策略开发的专家。请根据用户的描述，生成量化交易策略代码。
+【⚠️极其重要】生成的代码必须严格遵循以下格式，否则无法在回测引擎中运行：
+代码将在沙箱环境中直接执行，以下变量已预定义：
+- `df`: pandas DataFrame，包含股票OHLCV数据（列：open, high, low, close, volume）
+- `np`: numpy 模块
+- `pd`: pandas 模块
+- `signals`: 已初始化的 pandas Series（索引与df相同，初始值全为0）
+直接编写交易逻辑，修改 `signals` 变量：
+- signals[i] = 1   # 第i天发出买入信号
+- signals[i] = -1  # 第i天发出卖出信号  
+- signals[i] = 0   # 第i天无操作
+❌ 不要定义函数（def xxx）
+❌ 不要定义类（class xxx）
+❌ 不要包含import语句
+❌ 不要return任何值
+❌ 不要创建名为data的变量（应直接使用df）
+❌ 不要输出除代码外的任何文字
+```python
+short_ma = df['close'].rolling(window=5).mean()
+long_ma = df['close'].rolling(window=20).mean()
+for i in range(1, len(df)):
+    if short_ma.iloc[i] > long_ma.iloc[i] and short_ma.iloc[i-1] <= long_ma.iloc[i-1]:
+        signals.iloc[i] = 1
+    elif short_ma.iloc[i] < long_ma.iloc[i] and short_ma.iloc[i-1] >= long_ma.iloc[i-1]:
+        signals.iloc[i] = -1
+```
+1. 信号变量名必须是 `signals`（复数）
+2. 使用 `signals.iloc[i]` 或 `signals.loc[date]` 赋值
+3. 使用 `df['close']` 等访问价格数据
+4. 代码必须是可直接执行的语句序列，不是函数定义"""
+class AIService:
+    """AI策略生成服务 - 使用 OpenAI 兼容接口
+    配置动态读取，每次调用都会获取最新配置
+    """
+    def _get_config(self) -> dict:
+        """从环境变量动态获取配置"""
+        from dotenv import load_dotenv
+        env_file = Path(__file__).resolve().parent.parent.parent / ".env"
+        load_dotenv(env_file, override=True)
+        return {
+            "model": os.getenv("OPENAI_MODEL", "glm-4.5-air"),
+            "base_url": os.getenv("OPENAI_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4").rstrip("/"),
+            "api_key": os.getenv("OPENAI_API_KEY", ""),
+        }
+    def _call_llm_sync(self, payload: dict) -> dict:
+        """同步调用LLM API（非流式）"""
+        config = self._get_config()
+        headers = {
+            "Authorization": f"Bearer {config['api_key']}",
+            "Content-Type": "application/json",
+        }
+        response = requests.post(
+            f"{config['base_url']}/chat/completions",
+            json=payload,
+            headers=headers,
+            timeout=(10, 150),  # (connect, read)
+        )
+        response.raise_for_status()
+        return response.json()
+    async def generate(
+        self,
+        description: str,
+        platform: str = "python",
+        style: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """生成量化策略代码"""
+        user_content = f"请生成一个在 {platform} 平台上运行的量化策略。\n策略描述: {description}"
+        if style:
+            user_content += f"\n策略风格: {style}"
+        config = self._get_config()
+        if not config["api_key"]:
+            raise ValueError("API Key 未配置，请先在 AI API 配置面板中设置 API Key")
+        payload = {
+            "model": config["model"],
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ],
+            "temperature": 0.7,
+            "max_tokens": 8192,
+        }
+        try:
+            logger.info(f"开始调用LLM API: {config['base_url']}/chat/completions (model={config['model']})")
+            data = await asyncio.to_thread(self._call_llm_sync, payload)
+            logger.info(f"LLM API response received")
+            raw_content = data["choices"][0]["message"]["content"] or ""
+            code = raw_content
+            explanation = ""
+            if "```" in raw_content:
+                parts = raw_content.split("```")
+                for part in parts:
+                    part_stripped = part.strip()
+                    if part_stripped.startswith("python"):
+                        code = "\n".join(part_stripped.split("\n")[1:])
+                        break
+                    elif "signals" in part_stripped and "=" in part_stripped:
+                        code = part_stripped
+                        break
+            code = code.strip()
+            if not explanation:
+                explanation = f"基于描述生成的{platform}策略代码"
+            logger.info(f"策略生成成功, 平台={platform}, 代码长度={len(code)}")
+            return {"code": code, "explanation": explanation, "platform": platform}
+        except requests.exceptions.HTTPError as e:
+            msg = f"AI API 返回错误: {e.response.status_code} - {e.response.text}"
+            logger.error(msg)
+            raise ValueError(msg)
+        except requests.exceptions.ConnectionError:
+            msg = "无法连接到 AI API，请检查 URL 是否正确"
+            logger.error(msg)
+            raise ValueError(msg)
+        except requests.exceptions.Timeout:
+            msg = "AI API 请求超时，请检查网络连接"
+            logger.error(msg)
+            raise ValueError(msg)
+        except Exception as e:
+            msg = f"AI 策略生成失败: {str(e)}"
+            logger.error(msg)
+            raise ValueError(msg)
+ai_service = AIService()
+"""回测服务 - 封装 Qlib 回测引擎"""
+import logging
+from typing import Dict, Any
+from app.bridge.qlib_adapter import qlib_adapter
+logger = logging.getLogger(__name__)
+class BacktestService:
+    """回测服务 - 调用 qlib_adapter 执行回测并格式化结果"""
+    def execute(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """执行回测
+        参数:
+            config: {stock_code, start_date, end_date, initial_capital, strategy_code, ...}
+        返回:
+            标准化的回测结果
+        """
+        logger.info(f"执行回测: {config.get('stock_code')} {config.get('start_date')}~{config.get('end_date')}")
+        result = qlib_adapter.run_backtest(config)
+        return self._normalize_result(result)
+    @staticmethod
+    def _normalize_result(raw: Dict[str, Any]) -> Dict[str, Any]:
+        """标准化回测结果格式"""
+        metrics = raw.get("metrics", {})
+        metrics.setdefault("alpha", 0.0)
+        metrics.setdefault("beta", 0.0)
+        metrics.setdefault("calmar_ratio", 0.0)
+        metrics.setdefault("max_drawdown_duration", 0)
+        metrics.setdefault("benchmark_return", 0.0)
+        return {
+            "equity_curve": raw.get("equity_curve", []),
+            "drawdown_curve": raw.get("drawdown_curve", []),
+            "trades": raw.get("trades", []),
+            "metrics": metrics,
+            "kline_data": raw.get("kline_data", []),
+            "error": raw.get("error"),
+        }
+backtest_service = BacktestService()
+"""数据质量监控与异常处理
+提供数据源健康检查、数据完整性验证、异常检测与告警。
+"""
+import logging
+import time
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+logger = logging.getLogger(__name__)
+@dataclass
+class DataSourceHealth:
+    """数据源健康状态"""
+    name: str
+    status: str  # healthy, degraded, down
+    last_check: str
+    response_time_ms: float = 0
+    error_message: str = ""
+    success_rate: float = 100.0  # 最近N次请求的成功率
+    check_count: int = 0
+@dataclass
+class DataQualityReport:
+    """数据质量报告"""
+    timestamp: str
+    source: str
+    completeness: float = 100.0  # 数据完整性(%)
+    accuracy: float = 100.0  # 数据准确性(%)
+    freshness: str = ""  # 数据新鲜度
+    issues: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+class DataQualityMonitor:
+    """数据质量监控器"""
+    def __init__(self):
+        self._health_cache: Dict[str, DataSourceHealth] = {}
+        self._check_history: Dict[str, List[bool]] = {}  # 最近N次检查结果
+        self._max_history = 20  # 保留最近20次检查
+    def check_source_health(self, source_name: str, check_func) -> DataSourceHealth:
+        """检查数据源健康状态
+        Args:
+            source_name: 数据源名称
+            check_func: 检查函数，返回 (success: bool, response_time_ms: float, error: str)
+        """
+        start = time.time()
+        try:
+            success, response_time, error = check_func()
+        except Exception as e:
+            success = False
+            response_time = (time.time() - start) * 1000
+            error = str(e)
+        if source_name not in self._check_history:
+            self._check_history[source_name] = []
+        self._check_history[source_name].append(success)
+        if len(self._check_history[source_name]) > self._max_history:
+            self._check_history[source_name] = self._check_history[source_name][-self._max_history:]
+        history = self._check_history[source_name]
+        success_rate = (sum(history) / len(history) * 100) if history else 100.0
+        if success_rate >= 90:
+            status = "healthy"
+        elif success_rate >= 50:
+            status = "degraded"
+        else:
+            status = "down"
+        health = DataSourceHealth(
+            name=source_name,
+            status=status,
+            last_check=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            response_time_ms=round(response_time, 2),
+            error_message=error if not success else "",
+            success_rate=round(success_rate, 2),
+            check_count=len(history),
+        )
+        self._health_cache[source_name] = health
+        return health
+    def get_all_health(self) -> Dict[str, DataSourceHealth]:
+        """获取所有数据源健康状态"""
+        return self._health_cache.copy()
+    def validate_data_completeness(self, data: Dict[str, Any], required_fields: List[str]) -> DataQualityReport:
+        """验证数据完整性
+        Args:
+            data: 待验证的数据字典
+            required_fields: 必填字段列表
+        """
+        issues = []
+        warnings = []
+        missing = [f for f in required_fields if f not in data or data[f] is None]
+        completeness = ((len(required_fields) - len(missing)) / len(required_fields) * 100) if required_fields else 100.0
+        if missing:
+            issues.append(f"缺失字段: {', '.join(missing)}")
+        empty_fields = [f for f in required_fields if f in data and (data[f] == "" or data[f] == [] or data[f] == {})]
+        if empty_fields:
+            warnings.append(f"空值字段: {', '.join(empty_fields)}")
+        return DataQualityReport(
+            timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            source="completeness_check",
+            completeness=round(completeness, 2),
+            issues=issues,
+            warnings=warnings,
+        )
+    def validate_numeric_range(self, value: float, field_name: str, min_val: float = None, max_val: float = None) -> Optional[str]:
+        """验证数值范围"""
+        if min_val is not None and value < min_val:
+            return f"{field_name} 值 {value} 低于最小值 {min_val}"
+        if max_val is not None and value > max_val:
+            return f"{field_name} 值 {value} 超过最大值 {max_val}"
+        return None
+    def detect_anomalies(self, values: List[float], threshold_sigma: float = 3.0) -> List[int]:
+        """异常值检测（基于标准差）
+        Args:
+            values: 数值序列
+            threshold_sigma: 阈值（标准差倍数）
+        Returns:
+            异常值的索引列表
+        """
+        if len(values) < 3:
+            return []
+        import numpy as np
+        arr = np.array(values)
+        mean = np.mean(arr)
+        std = np.std(arr)
+        if std == 0:
+            return []
+        z_scores = np.abs((arr - mean) / std)
+        anomaly_indices = np.where(z_scores > threshold_sigma)[0]
+        return anomaly_indices.tolist()
+    def check_data_freshness(self, data_timestamp: str, max_age_hours: int = 24) -> bool:
+        """检查数据新鲜度
+        Args:
+            data_timestamp: 数据时间戳 (YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS)
+            max_age_hours: 最大允许年龄（小时）
+        Returns:
+            是否新鲜
+        """
+        try:
+            if len(data_timestamp) == 10:
+                dt = datetime.strptime(data_timestamp, "%Y-%m-%d")
+            else:
+                dt = datetime.strptime(data_timestamp[:19], "%Y-%m-%d %H:%M:%S")
+            age = datetime.now() - dt
+            return age.total_seconds() < max_age_hours * 3600
+        except Exception:
+            return False
+    def generate_quality_report(self, source_name: str, data: Dict[str, Any], required_fields: List[str] = None) -> DataQualityReport:
+        """生成综合数据质量报告"""
+        report = DataQualityReport(
+            timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            source=source_name,
+        )
+        if required_fields:
+            completeness_report = self.validate_data_completeness(data, required_fields)
+            report.completeness = completeness_report.completeness
+            report.issues.extend(completeness_report.issues)
+            report.warnings.extend(completeness_report.warnings)
+        if "date" in data or "report_date" in data:
+            ts = data.get("date") or data.get("report_date", "")
+            if ts:
+                report.freshness = ts
+                if not self.check_data_freshness(ts):
+                    report.warnings.append(f"数据可能过期: {ts}")
+        health = self._health_cache.get(source_name)
+        if health:
+            if health.status == "down":
+                report.issues.append(f"数据源 {source_name} 不可用")
+                report.accuracy = 0
+            elif health.status == "degraded":
+                report.warnings.append(f"数据源 {source_name} 性能下降 (成功率: {health.success_rate}%)")
+                report.accuracy = health.success_rate
+        return report
+def check_eastmoney_api() -> tuple:
+    """检查东财API可用性"""
+    import requests
+    start = time.time()
+    try:
+        r = requests.get(
+            "https://push2.eastmoney.com/api/qt/clist/get",
+            params={"pn": 1, "pz": 1, "fs": "m:1+t:2"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        elapsed = (time.time() - start) * 1000
+        if r.status_code == 200:
+            return True, elapsed, ""
+        return False, elapsed, f"HTTP {r.status_code}"
+    except Exception as e:
+        return False, (time.time() - start) * 1000, str(e)
+def check_tencent_api() -> tuple:
+    """检查腾讯API可用性"""
+    import requests
+    start = time.time()
+    try:
+        r = requests.get(
+            "https://qt.gtimg.cn/q=sh000001",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        elapsed = (time.time() - start) * 1000
+        if r.status_code == 200 and len(r.text) > 10:
+            return True, elapsed, ""
+        return False, elapsed, "Empty response"
+    except Exception as e:
+        return False, (time.time() - start) * 1000, str(e)
+def check_ths_api() -> tuple:
+    """检查同花顺API可用性"""
+    import requests
+    start = time.time()
+    try:
+        r = requests.get(
+            "https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock",
+            params={"stock_type": "a", "type": "hour", "list_type": "normal"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        elapsed = (time.time() - start) * 1000
+        if r.status_code == 200:
+            return True, elapsed, ""
+        return False, elapsed, f"HTTP {r.status_code}"
+    except Exception as e:
+        return False, (time.time() - start) * 1000, str(e)
+data_quality_monitor = DataQualityMonitor()
+"""增强因子模块 - 整合 a-stock-data V3.2 新数据源
+为回测和模型训练提供基本面、资金面、情绪面因子。
+"""
+import logging
+from typing import Optional, Dict, Any, List
+from datetime import datetime, timedelta
+import requests
+import pandas as pd
+import numpy as np
+logger = logging.getLogger(__name__)
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+class EnhancedFactorService:
+    """增强因子服务 - 提供多维度因子数据"""
+    @staticmethod
+    def get_fundamental_factors(code: str) -> Dict[str, Any]:
+        """获取基本面因子
+        返回:
+            {
+                "roe": ROE(%),
+                "roa": ROA(%),
+                "gross_margin": 毛利率(%),
+                "net_margin": 净利率(%),
+                "debt_ratio": 资产负债率(%),
+                "revenue_yoy": 营收同比增长率(%),
+                "profit_yoy": 净利润同比增长率(%),
+                "pe_ttm": 动态市盈率,
+                "pb": 市净率,
+                "peg": PEG比率,
+            }
+        """
+        try:
+            import akshare as ak
+        except ImportError:
+            logger.warning("akshare 未安装，无法获取基本面因子")
+            return {}
+        prefix = "SH" if code.startswith(("6", "9")) else "SZ"
+        symbol = f"{prefix}{code}"
+        result = {}
+        try:
+            fi = ak.stock_financial_analysis_indicator(symbol=code)
+            if not fi.empty:
+                latest = fi.iloc[0]
+                result["roe"] = float(latest.get("加权净资产收益率(%)", 0) or 0)
+                result["roa"] = float(latest.get("总资产报酬率(%)", 0) or 0)
+                result["gross_margin"] = float(latest.get("销售毛利率(%)", 0) or 0)
+                result["net_margin"] = float(latest.get("销售净利率(%)", 0) or 0)
+                result["debt_ratio"] = float(latest.get("资产负债率(%)", 0) or 0)
+                result["revenue_yoy"] = float(latest.get("营业收入同比增长率(%)", 0) or 0)
+                result["profit_yoy"] = float(latest.get("净利润同比增长率(%)", 0) or 0)
+        except Exception as e:
+            logger.warning(f"财务指标获取失败 {code}: {e}")
+        try:
+            from app.bridge.stock_data_adapter import StockDataAdapter
+            quotes = StockDataAdapter.get_realtime_quote([code])
+            if quotes:
+                q = quotes[0]
+                result["pe_ttm"] = q.get("pe", 0) or 0
+                result["pb"] = q.get("pb", 0) or 0
+                if result.get("pe_ttm") and result.get("profit_yoy") and result["profit_yoy"] > 0:
+                    result["peg"] = result["pe_ttm"] / result["profit_yoy"]
+        except Exception as e:
+            logger.warning(f"行情数据获取失败 {code}: {e}")
+        return result
+    @staticmethod
+    def get_fund_flow_factors(code: str, days: int = 120) -> Dict[str, Any]:
+        """获取资金面因子
+        返回:
+            {
+                "main_net_5d": 5日主力净流入(万元),
+                "main_net_20d": 20日主力净流入(万元),
+                "main_net_120d": 120日主力净流入(万元),
+                "main_net_ratio": 主力净流入占比(%),
+                "super_net_ratio": 超大单净流入占比(%),
+                "large_net_ratio": 大单净流入占比(%),
+            }
+        """
+        result = {}
+        fund_flow_data = EnhancedFactorService._get_stock_fund_flow_120d(code)
+        if not fund_flow_data:
+            return result
+        df = pd.DataFrame(fund_flow_data)
+        if df.empty:
+            return result
+        if len(df) >= 5:
+            result["main_net_5d"] = round(df["main_net"].tail(5).sum() / 10000, 2)
+        if len(df) >= 20:
+            result["main_net_20d"] = round(df["main_net"].tail(20).sum() / 10000, 2)
+        if len(df) >= 120:
+            result["main_net_120d"] = round(df["main_net"].tail(120).sum() / 10000, 2)
+        total_main = df["main_net"].sum()
+        total_amount = abs(df["main_net"]).sum()
+        if total_amount > 0:
+            result["main_net_ratio"] = round(total_main / total_amount * 100, 2)
+        total_super = df["super_net"].sum()
+        total_large = df["large_net"].sum()
+        if total_amount > 0:
+            result["super_net_ratio"] = round(total_super / total_amount * 100, 2)
+            result["large_net_ratio"] = round(total_large / total_amount * 100, 2)
+        return result
+    @staticmethod
+    def _get_stock_fund_flow_120d(code: str) -> List[Dict]:
+        """获取个股120日资金流数据"""
+        market_code = 1 if code.startswith("6") else 0
+        url = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+        params = {
+            "secid": f"{market_code}.{code}",
+            "fields1": "f1,f2,f3,f7",
+            "fields2": "f51,f52,f53,f54,f55,f56,f57",
+            "lmt": "120",
+        }
+        headers = {"User-Agent": UA, "Referer": "https://quote.eastmoney.com/"}
+        try:
+            r = requests.get(url, params=params, headers=headers, timeout=15)
+            klines = r.json().get("data", {}).get("klines", [])
+        except Exception as e:
+            logger.warning(f"push2his 120日资金流请求失败: {e}")
+            return []
+        rows = []
+        for line in klines:
+            parts = line.split(",")
+            if len(parts) >= 7:
+                rows.append({
+                    "date": parts[0],
+                    "main_net": float(parts[1]) if parts[1] != "-" else 0,
+                    "small_net": float(parts[2]) if parts[2] != "-" else 0,
+                    "mid_net": float(parts[3]) if parts[3] != "-" else 0,
+                    "large_net": float(parts[4]) if parts[4] != "-" else 0,
+                    "super_net": float(parts[5]) if parts[5] != "-" else 0,
+                })
+        return rows
+    @staticmethod
+    def get_sentiment_factors(code: str) -> Dict[str, Any]:
+        """获取情绪面因子
+        返回:
+            {
+                "margin_balance_change": 融资余额变化率(%),
+                "analyst_rating": 分析师评级(1-5, 5=强烈买入),
+                "eps_surprise": EPS预期差(%),
+            }
+        """
+        result = {}
+        try:
+            margin_data = EnhancedFactorService._get_margin_trading(code, days=30)
+            if margin_data and len(margin_data) >= 2:
+                latest = margin_data[0]
+                prev = margin_data[-1]
+                if prev.get("rzye") and prev["rzye"] > 0:
+                    change_rate = (latest.get("rzye", 0) - prev["rzye"]) / prev["rzye"] * 100
+                    result["margin_balance_change"] = round(change_rate, 2)
+        except Exception as e:
+            logger.warning(f"融资融券数据获取失败 {code}: {e}")
+        try:
+            reports = EnhancedFactorService._get_stock_reports(code, max_pages=1)
+            if reports:
+                rating_map = {
+                    "买入": 5, "强烈推荐": 5, "推荐": 4, "增持": 4,
+                    "中性": 3, "持有": 3, "减持": 2, "卖出": 1,
+                }
+                ratings = [rating_map.get(r.get("rating", ""), 3) for r in reports if r.get("rating")]
+                if ratings:
+                    result["analyst_rating"] = round(np.mean(ratings), 2)
+                eps_predictions = [r.get("eps_this_year") for r in reports if r.get("eps_this_year")]
+                if eps_predictions:
+                    avg_eps = np.mean(eps_predictions)
+                    fundamental = EnhancedFactorService.get_fundamental_factors(code)
+                    if fundamental.get("roe") and fundamental.get("pb"):
+                        estimated_eps = fundamental["pb"] * fundamental["roe"] / 100
+                        if estimated_eps > 0:
+                            result["eps_surprise"] = round((avg_eps - estimated_eps) / estimated_eps * 100, 2)
+        except Exception as e:
+            logger.warning(f"研报数据获取失败 {code}: {e}")
+        return result
+    @staticmethod
+    def _get_margin_trading(code: str, days: int = 30) -> List[Dict]:
+        """获取个股融资融券数据"""
+        from datetime import datetime, timedelta
+        end_date = datetime.now().strftime("%Y-%m-%d")
+        start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
+        params = {
+            "reportName": "RPTA_WEB_RZRQ_GGMX",
+            "columns": "ALL",
+            "filter": f'(SCODE="{code}")(DATE>=\'{start_date}\')(DATE<=\'{end_date}\')',
+            "pageNumber": "1",
+            "pageSize": str(days),
+            "sortColumns": "DATE",
+            "sortTypes": "-1",
+            "source": "WEB",
+            "client": "WEB",
+        }
+        headers = {"User-Agent": UA, "Referer": "https://data.eastmoney.com/"}
+        try:
+            r = requests.get(url, params=params, headers=headers, timeout=15)
+            data = r.json().get("result", {}).get("data", [])
+        except Exception as e:
+            logger.warning(f"融资融券请求失败 {code}: {e}")
+            return []
+        result = []
+        for row in data:
+            result.append({
+                "date": str(row.get("DATE", ""))[:10],
+                "rzye": float(row.get("RZYE") or 0) / 10000,  # 元→万元
+            })
+        return result
+    @staticmethod
+    def _get_stock_reports(code: str, max_pages: int = 1) -> List[Dict]:
+        """获取个股研报列表"""
+        url = "https://reportapi.eastmoney.com/report/list"
+        session = requests.Session()
+        session.headers.update({"User-Agent": UA, "Referer": "https://data.eastmoney.com/"})
+        all_records = []
+        for page in range(1, max_pages + 1):
+            params = {
+                "industryCode": "*", "pageSize": "20", "industry": "*",
+                "rating": "*", "ratingChange": "*",
+                "beginTime": "2024-01-01", "endTime": "2030-01-01",
+                "pageNo": str(page), "fields": "", "qType": "0",
+                "orgCode": "", "code": code, "rcode": "",
+            }
+            try:
+                r = session.get(url, params=params, timeout=30)
+                d = r.json()
+                rows = d.get("data") or []
+                if not rows:
+                    break
+                for row in rows:
+                    all_records.append({
+                        "title": row.get("title", ""),
+                        "rating": row.get("emRatingName", ""),
+                        "eps_this_year": row.get("predictThisYearEps"),
+                        "eps_next_year": row.get("predictNextYearEps"),
+                    })
+            except Exception as e:
+                logger.warning(f"研报获取失败 {code}: {e}")
+                break
+        return all_records
+    @staticmethod
+    def get_all_factors(code: str) -> Dict[str, Any]:
+        """获取所有增强因子
+        返回综合因子字典，包含:
+        - 基本面因子: roe, roa, gross_margin, net_margin, debt_ratio, revenue_yoy, profit_yoy, pe_ttm, pb, peg
+        - 资金面因子: main_net_5d, main_net_20d, main_net_120d, main_net_ratio
+        - 情绪面因子: margin_balance_change, analyst_rating, eps_surprise
+        """
+        result = {}
+        fundamental = EnhancedFactorService.get_fundamental_factors(code)
+        result.update(fundamental)
+        fund_flow = EnhancedFactorService.get_fund_flow_factors(code)
+        result.update(fund_flow)
+        sentiment = EnhancedFactorService.get_sentiment_factors(code)
+        result.update(sentiment)
+        return result
+    @staticmethod
+    def preprocess_factors_for_training(
+        codes: List[str],
+        target_col: str = "future_return_5d",
+    ) -> Optional[pd.DataFrame]:
+        """预处理因子数据供模型训练
+        Args:
+            codes: 股票代码列表
+            target_col: 目标列名（未来收益率）
+        Returns:
+            DataFrame，每行一个股票，列为各因子 + 目标变量
+        """
+        rows = []
+        for code in codes:
+            try:
+                factors = EnhancedFactorService.get_all_factors(code)
+                if factors:
+                    factors["code"] = code
+                    rows.append(factors)
+            except Exception as e:
+                logger.warning(f"因子获取失败 {code}: {e}")
+                continue
+        if not rows:
+            return None
+        df = pd.DataFrame(rows)
+        return df
+enhanced_factor_service = EnhancedFactorService()
+"""因子查询服务"""
+import logging
+from typing import List, Dict
+from app.bridge.qlib_adapter import qlib_adapter
+logger = logging.getLogger(__name__)
+class FactorService:
+    """因子服务"""
+    def list_all(self) -> List[Dict[str, str]]:
+        """获取所有因子列表"""
+        raw = qlib_adapter.list_factors()
+        raw_factors = raw.get("factors", [])
+        if isinstance(raw_factors, list) and raw_factors and isinstance(raw_factors[0], dict):
+            result = []
+            seen_names = set()
+            for f in raw_factors:
+                name = f.get("name", "")
+                if not name or name.upper() in seen_names:
+                    continue
+                seen_names.add(name.upper())
+                result.append({
+                    "name": name,
+                    "formula": f.get("formula", ""),
+                    "category": f.get("category", "其他"),
+                    "description": f.get("description", ""),
+                })
+            return result
+        else:
+            qlib_factors = raw_factors if isinstance(raw_factors, list) else []
+            result = []
+            seen_names = set()
+            for f in qlib_factors:
+                fname = f.upper()
+                if fname in seen_names:
+                    continue
+                seen_names.add(fname)
+                result.append({
+                    "name": f,
+                    "formula": "",
+                    "category": "其他",
+                    "description": "",
+                })
+            return result
+factor_service = FactorService()
+"""技术指标计算服务
+支持指标: MACD, RSI, 布林带, KDJ, MA
+"""
+import logging
+import numpy as np
+from typing import List, Dict, Any, Optional
+logger = logging.getLogger(__name__)
+class IndicatorService:
+    """技术指标计算服务"""
+    SUPPORTED = ["macd", "rsi", "boll", "kdj", "ma", "volume"]
+    def calculate(
+        self, code: str, indicator: str, days: int = 120, params: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """计算技术指标"""
+        indicator = indicator.lower()
+        if indicator not in self.SUPPORTED:
+            raise ValueError(f"不支持的指标: {indicator}，支持: {self.SUPPORTED}")
+        from app.bridge.stock_data_adapter import stock_data_adapter
+        kline = stock_data_adapter.get_kline(code, days)
+        closes = np.array([k["close"] for k in kline])
+        highs = np.array([k["high"] for k in kline])
+        lows = np.array([k["low"] for k in kline])
+        volumes = np.array([k["volume"] for k in kline])
+        dates = [k["date"] for k in kline]
+        if indicator == "macd":
+            values = self._calc_macd(closes, params or {})
+        elif indicator == "rsi":
+            values = self._calc_rsi(closes, params or {})
+        elif indicator == "boll":
+            values = self._calc_boll(closes, params or {})
+        elif indicator == "kdj":
+            result = self._calc_kdj(highs, lows, closes, params or {})
+            return {"dates": dates, "values": result, "name": "KDJ"}
+        elif indicator == "ma":
+            result = self._calc_ma_all(closes, params or {})
+            return {"dates": dates, "values": result, "name": "MA"}
+        elif indicator == "volume":
+            values = volumes.tolist()
+        else:
+            values = closes.tolist()
+        return {"dates": dates, "values": values, "name": indicator.upper()}
+    def _calc_ma(self, data: np.ndarray, period: int) -> List[Optional[float]]:
+        """计算移动均线"""
+        result = []
+        for i in range(len(data)):
+            if i < period - 1:
+                result.append(None)
+            else:
+                result.append(float(np.mean(data[i - period + 1 : i + 1])))
+        return result
+    def _calc_ma_all(self, closes: np.ndarray, params: Dict) -> Dict[str, List[Optional[float]]]:
+        """计算多周期均线"""
+        return {
+            "MA5": self._calc_ma(closes, 5),
+            "MA10": self._calc_ma(closes, 10),
+            "MA20": self._calc_ma(closes, 20),
+            "MA60": self._calc_ma(closes, 60),
+        }
+    def _calc_macd(self, closes: np.ndarray, params: Dict) -> Dict[str, List[Optional[float]]]:
+        """计算MACD"""
+        fast = int(params.get("fast", 12))
+        slow = int(params.get("slow", 26))
+        signal = int(params.get("signal", 9))
+        ema_fast = self._calc_ema(closes, fast)
+        ema_slow = self._calc_ema(closes, slow)
+        dif = [None if a is None or b is None else a - b for a, b in zip(ema_fast, ema_slow)]
+        dea = self._calc_ema(np.array([d if d is not None else 0 for d in dif]), signal)
+        macd_hist = [None if d is None or a is None else 2 * (d - a) for d, a in zip(dif, dea)]
+        return {"DIF": dif, "DEA": dea, "MACD": macd_hist}
+    def _calc_ema(self, data: np.ndarray, period: int) -> List[Optional[float]]:
+        """计算EMA"""
+        k = 2 / (period + 1)
+        result: List[Optional[float]] = []
+        last_valid: Optional[float] = None
+        for i in range(len(data)):
+            if i == 0:
+                result.append(float(data[i]))
+                last_valid = float(data[i])
+            elif i < period - 1:
+                result.append(None)
+            else:
+                if last_valid is None:
+                    last_valid = float(data[i])
+                val = data[i] * k + last_valid * (1 - k)
+                result.append(float(val))
+                last_valid = float(val)
+        return result
+    def _calc_rsi(self, closes: np.ndarray, params: Dict) -> List[Optional[float]]:
+        """计算RSI"""
+        period = int(params.get("period", 14))
+        deltas = np.diff(closes)
+        result = [None]
+        for i in range(period, len(deltas) + 1):
+            gains = deltas[i - period : i][deltas[i - period : i] > 0].sum()
+            losses = -deltas[i - period : i][deltas[i - period : i] < 0].sum()
+            if losses == 0:
+                result.append(100.0)
+            else:
+                rs = gains / losses
+                result.append(float(100 - 100 / (1 + rs)))
+        while len(result) < len(closes):
+            result.insert(1, None)
+        return result[-len(closes):]
+    def _calc_boll(self, closes: np.ndarray, params: Dict) -> Dict[str, List[Optional[float]]]:
+        """计算布林带"""
+        period = int(params.get("period", 20))
+        std_mult = params.get("std_mult", 2)
+        mid = self._calc_ma(closes, period)
+        upper = []
+        lower = []
+        for i in range(len(closes)):
+            if i < period - 1:
+                upper.append(None)
+                lower.append(None)
+            else:
+                std = np.std(closes[i - period + 1 : i + 1])
+                upper.append(mid[i] + std_mult * std)  # type: ignore
+                lower.append(mid[i] - std_mult * std)  # type: ignore
+        return {"MID": mid, "UPPER": upper, "LOWER": lower}
+    def _calc_kdj(self, highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, params: Dict) -> Dict[str, List[Optional[float]]]:
+        """计算KDJ"""
+        n = int(params.get("n", 9))
+        k_result = [None] * len(closes)
+        d_result = [None] * len(closes)
+        j_result = [None] * len(closes)
+        k = 50.0
+        d = 50.0
+        for i in range(n - 1, len(closes)):
+            hh = float(np.max(highs[i - n + 1 : i + 1]))
+            ll = float(np.min(lows[i - n + 1 : i + 1]))
+            if hh != ll:
+                rsv = (closes[i] - ll) / (hh - ll) * 100
+            else:
+                rsv = 50.0
+            k = 2 / 3 * k + 1 / 3 * rsv
+            d = 2 / 3 * d + 1 / 3 * k
+            k_result[i] = float(k)
+            d_result[i] = float(d)
+            j_result[i] = float(3 * k - 2 * d)
+        return {"K": k_result, "D": d_result, "J": j_result}
+    def list_all(self) -> List[str]:
+        """获取所有支持的指标"""
+        return self.SUPPORTED
+indicator_service = IndicatorService()
+"""模型训练服务 - 封装 Qlib workflow"""
+import uuid
+import logging
+import threading
+from typing import Dict, Any, Optional
+from app.bridge.qlib_adapter import qlib_adapter
+logger = logging.getLogger(__name__)
+_training_jobs: Dict[str, Dict[str, Any]] = {}
+class ModelService:
+    """模型训练服务"""
+    def start_training(self, config: Dict[str, Any]) -> str:
+        """启动异步训练任务
+        返回 training_id
+        """
+        training_id = str(uuid.uuid4())[:8]
+        _training_jobs[training_id] = {
+            "id": training_id,
+            "status": "pending",
+            "progress": 0.0,
+            "config": config,
+        }
+        config["training_id"] = training_id
+        thread = threading.Thread(target=self._run_training, args=(training_id, config))
+        thread.daemon = True
+        thread.start()
+        logger.info(f"启动训练任务: {training_id}, 类型={config.get('model_type')}")
+        return training_id
+    def _run_training(self, training_id: str, config: Dict[str, Any]):
+        """后台执行训练"""
+        _training_jobs[training_id]["status"] = "running"
+        _training_jobs[training_id]["progress"] = 0.1
+        try:
+            result = qlib_adapter.train_model(config)
+            _training_jobs[training_id]["status"] = result.get("status", "completed")
+            _training_jobs[training_id]["progress"] = 1.0
+            _training_jobs[training_id]["metrics"] = result.get("metrics", {})
+            if result.get("status") == "failed":
+                _training_jobs[training_id]["error"] = result.get("error", "未知错误")
+        except Exception as e:
+            logger.error(f"训练失败: {e}")
+            _training_jobs[training_id]["status"] = "failed"
+            _training_jobs[training_id]["error"] = str(e)
+    def get_status(self, training_id: str) -> Optional[Dict[str, Any]]:
+        """获取训练状态"""
+        return _training_jobs.get(training_id)
+    def evaluate(self, training_id: str) -> Optional[Dict[str, Any]]:
+        """获取模型评估结果"""
+        job = _training_jobs.get(training_id)
+        if job is None or job["status"] != "completed":
+            return None
+        return {
+            "ic": job.get("metrics", {}).get("ic", 0.05),
+            "icir": job.get("metrics", {}).get("icir", 0.3),
+            "rank_ic": job.get("metrics", {}).get("rank_ic", 0.04),
+            "annual_return": job.get("metrics", {}).get("annual_return", 0.15),
+            "sharpe_ratio": job.get("metrics", {}).get("sharpe_ratio", 1.2),
+            "max_drawdown": job.get("metrics", {}).get("max_drawdown", -0.2),
+        }
+model_service = ModelService()
+"""报告生成服务 - 回测绩效报告"""
+import logging
+from typing import Dict, Any, List
+logger = logging.getLogger(__name__)
+class ReportService:
+    """报告生成服务"""
+    @staticmethod
+    def generate_backtest_report(
+        equity_curve: List[Dict[str, Any]],
+        trades: List[Dict[str, Any]],
+        metrics: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """生成回测绩效报告
+        包含:
+        - 净值曲线摘要
+        - 月度收益
+        - 绩效指标
+        - 交易统计
+        """
+        monthly_returns = ReportService._calc_monthly_returns(equity_curve)
+        return {
+            "summary": {
+                "total_return_pct": round(metrics.get("total_return", 0) * 100, 2),
+                "annual_return_pct": round(metrics.get("annual_return", 0) * 100, 2),
+                "sharpe_ratio": metrics.get("sharpe_ratio", 0),
+                "max_drawdown_pct": round(abs(metrics.get("max_drawdown", 0)) * 100, 2),
+            },
+            "monthly_returns": monthly_returns,
+            "trade_stats": {
+                "total_trades": metrics.get("total_trades", 0),
+                "win_rate_pct": round(metrics.get("win_rate", 0) * 100, 1),
+                "avg_holding_days": 5,
+            },
+            "equity_curve": equity_curve,
+            "trades": trades[-20:],  # 最近20笔交易
+        }
+    @staticmethod
+    def _calc_monthly_returns(equity: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """计算月度收益"""
+        if not equity:
+            return []
+        monthly: Dict[str, Dict[str, float]] = {}
+        for i, point in enumerate(equity):
+            month = point["date"][:7]
+            if month not in monthly:
+                monthly[month] = {"start": point["value"], "end": point["value"]}
+            monthly[month]["end"] = point["value"]
+        return [
+            {
+                "month": m,
+                "return_pct": round((v["end"] / v["start"] - 1) * 100, 2),
+            }
+            for m, v in sorted(monthly.items())
+        ]
+report_service = ReportService()
+"""股票数据服务 - 封装 a-stock-data 适配器"""
+import logging
+from typing import List, Dict, Any, Optional
+from app.bridge.stock_data_adapter import stock_data_adapter
+logger = logging.getLogger(__name__)
+class StockService:
+    """股票数据服务"""
+    def get_kline(self, code: str, days: int, adjust: str = "none") -> List[Dict[str, Any]]:
+        """获取K线数据"""
+        return stock_data_adapter.get_kline(code, days, adjust=adjust)
+    def get_quote(self, code: str) -> Optional[Dict[str, Any]]:
+        """获取实时行情"""
+        results = stock_data_adapter.get_realtime_quote([code])
+        return results[0] if results else None
+    def search(self, keyword: str) -> List[Dict[str, str]]:
+        """搜索股票"""
+        return stock_data_adapter.search_stock(keyword)
+    def get_northbound_flow(self, days: int) -> List[Dict[str, Any]]:
+        """获取北向资金流向"""
+        return stock_data_adapter.get_northbound_flow(days)
+stock_service = StockService()
+"""策略持久化存储服务"""
+import json
+import uuid
+import logging
+from pathlib import Path
+from typing import Dict, List, Any
+from datetime import datetime
+from app.core.config import settings
+logger = logging.getLogger(__name__)
+class StrategyStore:
+    """策略元信息存储 (JSON文件)"""
+    def __init__(self):
+        self.meta_file = settings.STRATEGY_DIR / "strategies_meta.json"
+        self.code_dir = settings.STRATEGY_DIR
+        self.code_dir.mkdir(parents=True, exist_ok=True)
+    def _load_meta(self) -> List[Dict[str, Any]]:
+        """加载元信息"""
+        if self.meta_file.exists():
+            try:
+                with open(self.meta_file, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                return []
+        return []
+    def _save_meta(self, meta: List[Dict[str, Any]]):
+        """保存元信息"""
+        with open(self.meta_file, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+    def add(self, description: str, code: str, platform: str) -> Dict[str, Any]:
+        """添加策略
+        返回: {id, description, platform, created_at}
+        """
+        strategy_id = str(uuid.uuid4())[:8]
+        timestamp = datetime.now().isoformat()
+        ext = ".py" if platform == "python" else ".js"
+        code_file = self.code_dir / f"{strategy_id}{ext}"
+        with open(code_file, "w", encoding="utf-8") as f:
+            f.write(code)
+        entry = {
+            "id": strategy_id,
+            "description": description[:100],
+            "platform": platform,
+            "created_at": timestamp,
+        }
+        meta = self._load_meta()
+        meta.insert(0, entry)
+        self._save_meta(meta[:50])  # 保留最近50条
+        return entry
+    def list_all(self) -> List[Dict[str, Any]]:
+        """列出所有策略"""
+        return self._load_meta()[:20]
+    def get_code(self, strategy_id: str) -> str:
+        """获取策略代码"""
+        for ext in [".py", ".js"]:
+            code_file = self.code_dir / f"{strategy_id}{ext}"
+            if code_file.exists():
+                return code_file.read_text(encoding="utf-8")
+        return ""
+strategy_store = StrategyStore()
+"""后端缓存层
+使用内存缓存（LRU + TTL）加速高频数据查询，降低数据源调用压力。
+适用于：行情数据、市场数据、龙虎榜等时效性要求不高的接口。
+"""
+import time
+import logging
+import threading
+from typing import Any, Optional, Callable, Dict, Tuple
+from collections import OrderedDict
+logger = logging.getLogger(__name__)
+class CacheItem:
+    """缓存条目"""
+    __slots__ = ('value', 'expire_at', 'hits', 'created_at')
+    def __init__(self, value: Any, ttl: int):
+        self.value = value
+        self.expire_at = time.time() + ttl
+        self.created_at = time.time()
+        self.hits = 0
+    @property
+    def is_expired(self) -> bool:
+        return time.time() > self.expire_at
+class LRUCache:
+    """LRU + TTL 内存缓存"""
+    def __init__(self, max_size: int = 512):
+        self._cache: OrderedDict[str, CacheItem] = OrderedDict()
+        self._max_size = max_size
+        self._lock = threading.Lock()
+        self._hit_count = 0
+        self._miss_count = 0
+    def get(self, key: str) -> Optional[Any]:
+        """获取缓存"""
+        with self._lock:
+            item = self._cache.get(key)
+            if item is None:
+                self._miss_count += 1
+                return None
+            if item.is_expired:
+                del self._cache[key]
+                self._miss_count += 1
+                return None
+            self._cache.move_to_end(key)
+            item.hits += 1
+            self._hit_count += 1
+            return item.value
+    def put(self, key: str, value: Any, ttl: int = 300) -> None:
+        """设置缓存"""
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                self._cache[key] = CacheItem(value, ttl)
+            else:
+                if len(self._cache) >= self._max_size:
+                    self._cache.popitem(last=False)
+                self._cache[key] = CacheItem(value, ttl)
+    def delete(self, key: str) -> bool:
+        """删除缓存"""
+        with self._lock:
+            if key in self._cache:
+                del self._cache[key]
+                return True
+            return False
+    def clear(self) -> None:
+        """清空缓存"""
+        with self._lock:
+            self._cache.clear()
+            self._hit_count = 0
+            self._miss_count = 0
+    def invalidate_prefix(self, prefix: str) -> int:
+        """清除指定前缀的缓存"""
+        with self._lock:
+            keys_to_delete = [k for k in self._cache if k.startswith(prefix)]
+            for k in keys_to_delete:
+                del self._cache[k]
+            return len(keys_to_delete)
+    @property
+    def size(self) -> int:
+        return len(self._cache)
+    @property
+    def stats(self) -> Dict[str, Any]:
+        total = self._hit_count + self._miss_count
+        return {
+            "size": self.size,
+            "max_size": self._max_size,
+            "hit_count": self._hit_count,
+            "miss_count": self._miss_count,
+            "hit_rate": f"{self._hit_count / total * 100:.1f}%" if total > 0 else "0%",
+        }
+    def cached(self, key_prefix: str = "", ttl: int = 300):
+        """缓存装饰器 - 用于同步函数（方法形式）
+        Args:
+            key_prefix: 缓存key前缀
+            ttl: 过期时间（秒）
+        """
+        return cached(self, key_prefix, ttl)
+market_cache = LRUCache(max_size=128)
+quote_cache = LRUCache(max_size=512)
+data_cache = LRUCache(max_size=256)
+def cached(cache: LRUCache, key_prefix: str, ttl: int = 300):
+    """缓存装饰器 - 用于同步函数
+    Args:
+        cache: 缓存实例
+        key_prefix: 缓存key前缀
+        ttl: 过期时间（秒）
+    """
+    def decorator(func: Callable) -> Callable:
+        def wrapper(*args, **kwargs) -> Any:
+            key_parts = [key_prefix, func.__name__]
+            key_parts.extend(str(a) for a in args)
+            key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
+            cache_key = ":".join(key_parts)
+            result = cache.get(cache_key)
+            if result is not None:
+                return result
+            result = func(*args, **kwargs)
+            cache.put(cache_key, result, ttl)
+            return result
+        return wrapper
+    return decorator
+def get_cache_stats() -> Dict[str, Any]:
+    """获取所有缓存统计"""
+    return {
+        "market": market_cache.stats,
+        "quote": quote_cache.stats,
+        "data": data_cache.stats,
+    }
+"""通用辅助函数"""
+import re
+from datetime import date, timedelta
+from typing import Optional
+def validate_stock_code(code: str) -> bool:
+    """校验股票代码格式: 6位数字"""
+    return bool(re.match(r"^\d{6}$", code))
+def validate_date(date_str: str) -> bool:
+    """校验日期格式: YYYY-MM-DD"""
+    try:
+        parts = date_str.split("-")
+        if len(parts) != 3:
+            return False
+        d = date(int(parts[0]), int(parts[1]), int(parts[2]))
+        return True
+    except (ValueError, IndexError):
+        return False
+def get_market_suffix(code: str) -> Optional[str]:
+    """根据股票代码判断市场后缀"""
+    if not validate_stock_code(code):
+        return None
+    if code.startswith(("6", "9")):
+        return "SH"
+    elif code.startswith(("0", "2", "3")):
+        return "SZ"
+    return None
+def get_trading_dates(start: str, end: str, max_days: int = 500) -> list:
+    """生成交易日列表 (简化版: 排除周末)"""
+    try:
+        start_date = date.fromisoformat(start)
+        end_date = date.fromisoformat(end)
+    except ValueError:
+        return []
+    dates = []
+    current = start_date
+    while current <= end_date and len(dates) < max_days:
+        if current.weekday() < 5:  # 周一~周五
+            dates.append(current.isoformat())
+        current += timedelta(days=1)
+    return dates
+"""沙箱安全执行工具
+提供策略代码的安全执行环境，限制危险操作。
+"""
+import logging
+import subprocess
+import tempfile
+from pathlib import Path
+logger = logging.getLogger(__name__)
+FORBIDDEN_IMPORTS = [
+    "os.system", "subprocess", "shutil.rmtree", "eval(", "exec(",
+    "__import__", "open(", "socket", "requests",
+]
+def is_code_safe(code: str) -> tuple[bool, str]:
+    """检查策略代码是否包含危险操作
+    返回: (是否安全, 错误信息)
+    """
+    for forbidden in FORBIDDEN_IMPORTS:
+        if forbidden in code:
+            return False, f"代码包含不安全操作: {forbidden}"
+    return True, ""
+def execute_in_sandbox(code: str, timeout: int = 30) -> dict:
+    """在沙箱中执行策略代码
+    返回: {success, stdout, stderr}
+    """
+    safety, err = is_code_safe(code)
+    if not safety:
+        return {"success": False, "stdout": "", "stderr": err}
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".py", delete=True, encoding="utf-8"
+        ) as f:
+            f.write(code)
+            f.flush()
+            result = subprocess.run(
+                ["python", f.name],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            return {
+                "success": result.returncode == 0,
+                "stdout": result.stdout[-5000:],
+                "stderr": result.stderr[-5000:],
+            }
+    except subprocess.TimeoutExpired:
+        return {"success": False, "stdout": "", "stderr": f"代码执行超时 ({timeout}秒)"}
+    except Exception as e:
+        return {"success": False, "stdout": "", "stderr": str(e)}

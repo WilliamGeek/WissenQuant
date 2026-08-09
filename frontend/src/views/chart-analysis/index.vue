@@ -7,8 +7,24 @@
 
     <div class="chart-toolbar">
       <StockSelector @selected="handleStockSelected" />
+
+      <!-- 图表类型下拉列表 -->
+      <el-select
+        v-model="chartTypeSelect"
+        size="small"
+        class="chart-type-select"
+        @change="handleChartTypeChange"
+      >
+        <el-option
+          v-for="opt in CHART_TYPE_OPTIONS"
+          :key="opt.value"
+          :label="opt.label"
+          :value="opt.value"
+        />
+      </el-select>
+
       <el-tooltip
-        v-if="chartStore.mode !== 'index'"
+        v-if="chartStore.mode !== 'index' && !isMinuteChart"
         content="选择K线复权方式：不复权保持原始价格，前复权适合技术分析，后复权适合观察累计收益"
         placement="bottom"
         :show-after="300"
@@ -26,7 +42,8 @@
           </el-option>
         </el-select>
       </el-tooltip>
-      <el-checkbox-group v-model="chartStore.activeIndicators" class="indicator-group">
+
+      <el-checkbox-group v-if="!isMinuteChart" v-model="chartStore.activeIndicators" class="indicator-group">
         <el-tooltip
           v-for="ind in INDICATORS"
           :key="ind.value"
@@ -49,15 +66,18 @@
     </div>
 
     <div class="chart-container">
-      <LoadingSpinner v-if="chartStore.loading" text="加载K线数据中..." />
+      <!-- 使用 v-show 而非 v-if，保持 DOM 始终挂载 -->
+      <LoadingSpinner v-show="chartStore.loading" :text="isMinuteChart ? '加载分时数据中...' : '加载K线数据中...'" />
 
       <EmptyState
-        v-else-if="!chartStore.klineData.length"
-        title="暂无K线数据"
-        description="请在上方搜索并选择一只股票开始分析"
+        v-show="!chartStore.loading && !hasChartData"
+        title="暂无数据"
+        :description="isMinuteChart ? '分时数据不可用，请确认当前为交易时间' : '请在上方搜索并选择一只股票开始分析'"
       />
 
-      <div v-else class="chart-body">
+      <!-- chart-body 始终存在，只是 display:none 时不可见 -->
+      <div v-show="!chartStore.loading && hasChartData" class="chart-body">
+        <!-- 报价栏 -->
         <div v-if="chartStore.mode === 'index'" class="quote-bar">
           <span class="quote-name">{{ chartStore.currentName || '指数' }}</span>
           <span class="quote-code">{{ chartStore.currentCode }}</span>
@@ -71,21 +91,44 @@
             class="quote-change"
             :style="{ color: getChangeColor(chartStore.quote.change) }"
           >
-            {{ formatPercent(chartStore.quote.change_pct) }}
+            {{ formatQuoteChangePct(chartStore.quote.change_pct) }}
           </span>
-          <el-tag size="small" :type="adjustTagType" effect="plain" class="adjust-tag">
+          <el-tag v-if="!isMinuteChart" size="small" :type="adjustTagType" effect="plain" class="adjust-tag">
             {{ adjustLabel }}
           </el-tag>
+          <el-tag v-else size="small" type="info" effect="plain" class="adjust-tag">分时</el-tag>
         </div>
 
-        <div class="chart-main-area">
-          <div
-            v-show="chartStore.klineData.length > 0"
-            ref="chartDom"
-            class="kline-chart"
-          />
+        <!-- 图表容器：始终存在，通过 CSS 类控制布局 -->
+        <div :class="['chart-layout', { 'minute-mode': isMinuteChart }]">
+          <div class="chart-main-area">
+            <!-- 唯一的 chartDom，始终挂载 -->
+            <div ref="chartDom" class="kline-chart" />
+          </div>
 
-          <!-- 筹码分布面板 -->
+          <!-- 分时模式：集合竞价面板 -->
+          <div v-if="isMinuteChart && chartStore.auctionData" class="auction-panel">
+            <div class="auction-header">
+              <h3>集合竞价</h3>
+              <span class="auction-date">{{ chartStore.auctionData.date }}</span>
+            </div>
+            <div class="auction-metrics">
+              <div class="auction-metric">
+                <span class="metric-label">竞价价格</span>
+                <span class="metric-value price">{{ chartStore.auctionData.price.toFixed(2) }}</span>
+              </div>
+              <div class="auction-metric">
+                <span class="metric-label">竞价量</span>
+                <span class="metric-value">{{ formatVolume(chartStore.auctionData.volume) }}</span>
+              </div>
+              <div class="auction-metric">
+                <span class="metric-label">竞价金额</span>
+                <span class="metric-value">{{ formatAmount(chartStore.auctionData.amount) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- K线模式：筹码分布面板 -->
           <div v-if="showChipPanel" class="chip-panel">
             <div class="chip-header">
               <div class="chip-title-row">
@@ -121,10 +164,11 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+defineOptions({ name: 'ChartAnalysis' })
 import { useRoute } from 'vue-router'
 import * as echarts from 'echarts'
 import type { ECharts } from 'echarts'
-import { useChartStore, ADJUST_OPTIONS, type AdjustType } from '@/store/useChartStore'
+import { useChartStore, ADJUST_OPTIONS, CHART_TYPE_OPTIONS, type AdjustType, type ChartType } from '@/store/useChartStore'
 import { INDICATORS } from '@/utils/constants'
 import {
   calcMA,
@@ -156,11 +200,23 @@ const isAdjustInitialized = ref(false)
 const chipData = ref<ChipDistributionData | null>(null)
 const selectedDate = ref<string | null>(null)
 
+const isMinuteChart = computed(() => chartStore.chartType === 'minute' || chartStore.chartType === '5day')
+
+const hasChartData = computed(() => {
+  if (isMinuteChart.value) return chartStore.minuteData.length > 0
+  return chartStore.klineData.length > 0
+})
+
 const showChipPanel = computed(() => {
   return chartStore.activeIndicators.includes('chip') && chipData.value && chartStore.mode !== 'index'
 })
 
 // Sync select value with store
+const chartTypeSelect = computed<ChartType>({
+  get: () => chartStore.chartType,
+  set: (val: ChartType) => { chartStore.chartType = val },
+})
+
 const adjustSelect = computed<AdjustType>({
   get: () => chartStore.adjustType,
   set: (val: AdjustType) => { chartStore.adjustType = val },
@@ -180,17 +236,39 @@ const adjustTagType = computed(() => {
   return map[chartStore.adjustType] || 'info'
 })
 
+function formatVolume(vol: number): string {
+  if (vol >= 100000000) return (vol / 100000000).toFixed(2) + '亿'
+  if (vol >= 10000) return (vol / 10000).toFixed(2) + '万'
+  return vol.toFixed(0)
+}
+
+function formatAmount(amount: number): string {
+  if (amount >= 100000000) return (amount / 100000000).toFixed(2) + '亿'
+  if (amount >= 10000) return (amount / 10000).toFixed(2) + '万'
+  return amount.toFixed(2)
+}
+
+// 行情涨跌幅（后端已返回百分比值，如 -0.71 表示 -0.71%）
+function formatQuoteChangePct(value: number): string {
+  const sign = value >= 0 ? '+' : ''
+  return `${sign}${value.toFixed(2)}%`
+}
+
 async function loadStockData(code: string) {
   if (!code) return
-  // Reset adjust flag when loading new stock
   isAdjustInitialized.value = false
-  await Promise.all([chartStore.loadKline(code), chartStore.loadQuote(code)])
-  // After data loads, mark adjust as initialized so subsequent changes work
+  if (chartStore.chartType === 'minute') {
+    await Promise.all([chartStore.loadMinutes(code), chartStore.loadAuction(code), chartStore.loadQuote(code)])
+  } else if (chartStore.chartType === '5day') {
+    await Promise.all([chartStore.load5DayMinutes(code), chartStore.loadAuction(code), chartStore.loadQuote(code)])
+  } else {
+    await Promise.all([chartStore.loadKline(code), chartStore.loadQuote(code)])
+  }
   isAdjustInitialized.value = true
-  // Load chip data if indicator is active
-  if (chartStore.activeIndicators.includes('chip')) {
+  if (chartStore.activeIndicators.includes('chip') && chartStore.mode !== 'index') {
     loadChipData(code, selectedDate.value || undefined)
   }
+  scheduleRender()
 }
 
 function loadFromRoute() {
@@ -201,12 +279,27 @@ function loadFromRoute() {
   if (type === 'index') {
     chartStore.loadIndexKline(code, name || code)
   } else {
+    // 如果是分时或5日模式，先设置 chartType
+    if (type === 'minute') {
+      chartStore.chartType = 'minute'
+    } else if (type === '5day') {
+      chartStore.chartType = '5day'
+    }
     loadStockData(code)
   }
 }
 
-function handleStockSelected(_code: string) {
-  nextTick(() => chart?.resize())
+function handleStockSelected(code: string) {
+  loadStockData(code)
+}
+
+async function handleChartTypeChange(type: ChartType) {
+  if (!chartStore.currentCode) return
+  await chartStore.setChartType(type)
+  scheduleRender()
+  if (chartStore.activeIndicators.includes('chip') && chartStore.currentCode && type !== 'minute' && type !== '5day') {
+    loadChipData(chartStore.currentCode, selectedDate.value || undefined)
+  }
 }
 
 async function loadChipData(code: string, endDate?: string) {
@@ -229,28 +322,17 @@ async function loadChipData(code: string, endDate?: string) {
 }
 
 function renderChipChart() {
-  if (!chipChartDom.value || !chipData.value) {
-    return
-  }
-
+  if (!chipChartDom.value || !chipData.value) return
   const data = chipData.value
   const priceLevels = data.price_levels || []
-  
-  if (priceLevels.length === 0) {
-    return
-  }
+  if (priceLevels.length === 0) return
 
-  // Sort by price ascending
   const sorted = [...priceLevels].sort((a, b) => a.price - b.price)
   const prices = sorted.map(p => p.price.toFixed(2))
   const ratios = sorted.map(p => p.ratio)
-
-  // Color based on profit/loss relative to current price
-  const colors = sorted.map(p => 
+  const colors = sorted.map(p =>
     p.price < data.current_price ? 'rgba(239, 83, 80, 0.7)' : 'rgba(38, 166, 154, 0.7)'
   )
-
-  // Find the index closest to avg_cost for the dashed line
   const avgCostIdx = sorted.reduce((closestIdx, p, idx, arr) => {
     return Math.abs(p.price - data.avg_cost) < Math.abs(arr[closestIdx].price - data.avg_cost) ? idx : closestIdx
   }, 0)
@@ -266,88 +348,190 @@ function renderChipChart() {
         return `价格: ${p.name}<br/>占比: ${p.value.toFixed(2)}%<br/>${isProfit ? '盈利盘' : '套牢盘'}`
       },
     },
-    grid: {
-      left: 60,
-      right: 20,
-      top: 10,
-      bottom: 10,
-    },
+    grid: { left: 60, right: 20, top: 10, bottom: 10 },
     xAxis: {
-      type: 'value',
-      name: '占比(%)',
-      nameLocation: 'middle',
-      nameGap: 20,
+      type: 'value', name: '占比(%)', nameLocation: 'middle', nameGap: 20,
       nameTextStyle: { fontSize: 10, color: '#999' },
       axisLabel: { fontSize: 10, color: '#999' },
       splitLine: { lineStyle: { color: '#eee', type: 'dashed' } },
     },
     yAxis: {
-      type: 'category',
-      data: prices,
-      name: '价格',
-      nameLocation: 'middle',
-      nameGap: 40,
+      type: 'category', data: prices, name: '价格', nameLocation: 'middle', nameGap: 40,
       nameTextStyle: { fontSize: 10, color: '#999' },
       axisLabel: { fontSize: 10, color: '#666' },
       splitLine: { show: false },
     },
-    series: [
-      {
-        name: '筹码分布',
-        type: 'bar',
-        data: ratios.map((v, i) => ({
-          value: v,
-          itemStyle: { color: colors[i] },
-        })),
-        barWidth: '80%',
-        markLine: {
-          symbol: 'none',
-          label: {
-            formatter: `平均成本 ${data.avg_cost.toFixed(2)}`,
-            position: 'insideEndTop',
-            fontSize: 11,
-            color: '#e6a23c',
-          },
-          lineStyle: {
-            color: '#e6a23c',
-            type: 'dashed',
-            width: 2,
-          },
-          data: [{ yAxis: avgCostIdx }],
-        },
+    series: [{
+      name: '筹码分布', type: 'bar',
+      data: ratios.map((v, i) => ({ value: v, itemStyle: { color: colors[i] } })),
+      barWidth: '80%',
+      markLine: {
+        symbol: 'none',
+        label: { formatter: `平均成本 ${data.avg_cost.toFixed(2)}`, position: 'insideEndTop', fontSize: 11, color: '#e6a23c' },
+        lineStyle: { color: '#e6a23c', type: 'dashed', width: 2 },
+        data: [{ yAxis: avgCostIdx }],
       },
-    ],
+    }],
   }
 
-  if (chipChart) {
-    chipChart.dispose()
-    chipChart = null
-  }
-
+  if (chipChart) { chipChart.dispose(); chipChart = null }
   chipChart = echarts.init(chipChartDom.value)
   chipChart.setOption(option)
   setTimeout(() => chipChart?.resize(), 50)
 }
 
 async function handleAdjustChange() {
-  // Skip initial @change event that fires on component mount
-  if (!isAdjustInitialized.value) {
-    isAdjustInitialized.value = true
-    return
-  }
+  if (!isAdjustInitialized.value) { isAdjustInitialized.value = true; return }
   await chartStore.setAdjustType(chartStore.adjustType)
   nextTick(() => chart?.resize())
 }
 
-/**
- * 布局优化方案：
- * - 图例区：顶部固定 30px
- * - 主图区：图例下方，固定 280px，K线 + 叠加指标共用
- * - 子图区：主图下方，每个子图 100px + 16px 分隔间距
- * - 滑块区：底部 22px
- * - 每个子图独立 grid，添加 top/right/bottom/left 边框形成视觉隔离
- */
-function buildOption() {
+// ===== 分时图构建 =====
+function buildMinuteOption() {
+  const data = chartStore.minuteData
+  if (!data.length) return null
+
+  const times = data.map(d => d.time)
+  const prices = data.map(d => d.price)
+  const avgPrices = data.map(d => d.avg_price)
+  const volumes = data.map(d => d.volume)
+
+  // 计算涨跌颜色
+  const preClose = chartStore.quote?.price ? chartStore.quote.price / (1 + chartStore.quote.change_pct / 100) : prices[0]
+  const priceColor = prices[prices.length - 1] >= preClose ? '#ef5350' : '#26a69a'
+
+  // 5日分时：计算合理的Y轴范围（排除异常值）
+  const is5Day = chartStore.chartType === '5day'
+  let yAxisMin: number | undefined
+  let yAxisMax: number | undefined
+  if (is5Day) {
+    const validPrices = prices.filter(p => p != null && p > 0)
+    if (validPrices.length > 0) {
+      const minP = Math.min(...validPrices)
+      const maxP = Math.max(...validPrices)
+      const range = maxP - minP
+      const padding = Math.max(range * 0.1, 1)
+      yAxisMin = Math.floor((minP - padding) * 100) / 100
+      yAxisMax = Math.ceil((maxP + padding) * 100) / 100
+    }
+  }
+
+  // 5日分时：添加日期分隔线
+  const markLines: any[] = []
+  if (is5Day) {
+    const dayBoundaries: number[] = []
+    for (let i = 1; i < times.length; i++) {
+      const prev = times[i - 1]
+      const curr = times[i]
+      // 检测日期变化（格式 "MM-DD HH:MM"）
+      const prevDate = prev.split(' ')[0]
+      const currDate = curr.split(' ')[0]
+      if (prevDate !== currDate) {
+        dayBoundaries.push(i)
+      }
+    }
+    dayBoundaries.forEach(idx => {
+      markLines.push({
+        xAxis: idx,
+        lineStyle: { color: '#ccc', type: 'dashed', width: 1 },
+        label: { show: false },
+      })
+    })
+  }
+
+  return {
+    backgroundColor: '#fff',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross' },
+      formatter: (params: any[]) => {
+        let html = `<div style="font-weight:600;margin-bottom:4px">${params[0]?.axisValue || ''}</div>`
+        params.forEach((p: any) => {
+          if (p.seriesName === '成交量') {
+            html += `<div>${p.seriesName}: ${formatVolume(p.value)}</div>`
+          } else {
+            html += `<div>${p.seriesName}: ${p.value?.toFixed(2) || '--'}</div>`
+          }
+        })
+        return html
+      },
+    },
+    legend: { top: 2, left: 'center', data: ['价格', '均价', '成交量'], itemWidth: 14 },
+    grid: [
+      { left: 55, right: 12, top: 32, height: 200 },
+      { left: 55, right: 12, top: 250, height: 80 },
+    ],
+    xAxis: [
+      { type: 'category', data: times, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { show: false } },
+      {
+        type: 'category', data: times, gridIndex: 1,
+        axisLabel: {
+          fontSize: 10, color: '#666',
+          // 5日分时：只显示每个交易日的开盘时间标签
+          interval: is5Day ? (index: number) => {
+            const t = times[index] || ''
+            return t.endsWith('09:31') || t.endsWith('09:30') || index === 0 || index === times.length - 1
+          } : undefined,
+        },
+        axisTick: { show: true },
+        axisLine: { show: true, lineStyle: { color: '#ddd' } },
+      },
+    ],
+    yAxis: [
+      {
+        scale: true, gridIndex: 0, position: 'left',
+        axisLabel: { fontSize: 10, color: '#666' },
+        splitLine: { lineStyle: { color: '#eee', type: 'dashed' } },
+        ...(yAxisMin !== undefined ? { min: yAxisMin, max: yAxisMax } : {}),
+      },
+      {
+        gridIndex: 1, position: 'left',
+        axisLabel: { fontSize: 10, color: '#666' },
+        splitLine: { lineStyle: { color: '#eee', type: 'dashed' } },
+      },
+    ],
+    series: [
+      {
+        name: '价格', type: 'line', data: prices,
+        lineStyle: { width: 1.5, color: priceColor },
+        symbol: 'none', smooth: false,
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: priceColor === '#ef5350' ? 'rgba(239,83,80,0.15)' : 'rgba(38,166,154,0.15)' },
+            { offset: 1, color: 'rgba(255,255,255,0)' },
+          ]),
+        },
+        markLine: {
+          symbol: 'none', silent: true,
+          label: { show: false },
+          lineStyle: { color: '#999', type: 'dashed', width: 1 },
+          data: [
+            { yAxis: preClose },
+            ...markLines,
+          ],
+        },
+      },
+      {
+        name: '均价', type: 'line', data: avgPrices,
+        lineStyle: { width: 1, color: '#fdd835', type: 'dashed' },
+        symbol: 'none', smooth: false,
+      },
+      {
+        name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: volumes,
+        itemStyle: {
+          color: (params: any) => {
+            const idx = params.dataIndex
+            if (idx > 0) return prices[idx] >= prices[idx - 1] ? '#ef5350' : '#26a69a'
+            return prices[idx] >= preClose ? '#ef5350' : '#26a69a'
+          },
+        },
+      },
+    ],
+  }
+}
+
+// ===== K线图构建 =====
+function buildKlineOption() {
   const data = chartStore.klineData
   if (!data.length) return null
 
@@ -355,33 +539,28 @@ function buildOption() {
   const candlestick = toCandlestickFormat(data)
   const volumes = data.map((d) => d.volume)
   const indicators = chartStore.activeIndicators
-  const totalWidth = chartDom.value?.offsetWidth || 1000
 
-  // ===== 布局常量（像素） =====
-  const Y_LABEL = 55       // 左侧 Y 轴标签宽度
-  const RIGHT_PAD = 12     // 右侧留白
-  const LEGEND_H = 30      // 图例区高度
-  const MAIN_TOP = 32      // 主图 grid.top（图例下方）
-  const MAIN_H = 280       // 主图高度
-  const SUB_H = 100        // 每个子图高度
-  const SUB_GAP = 16       // 子图间距（提供清晰视觉分隔）
-  const ZOOM_H = 22        // 底部滑块高度
+  const Y_LABEL = 55
+  const RIGHT_PAD = 12
+  const LEGEND_H = 30
+  const MAIN_TOP = 32
+  const MAIN_H = 280
+  const SUB_H = 100
+  const SUB_GAP = 16
+  const ZOOM_H = 22
 
-  // ===== 子图排序（保持显示顺序） =====
   const subOrder = ['vol', 'macd', 'kdj', 'rsi', 'obv', 'wr', 'dmi', 'cci'] as const
   const activeSubs = subOrder.filter((k) => indicators.includes(k))
   const subCount = activeSubs.length
 
-  // ===== 计算子图 top 位置 =====
   const mainGridTop = MAIN_TOP
   const mainGridH = MAIN_H
-  const subTopBase = mainGridTop + mainGridH + SUB_GAP  // 第一个子图起点
+  const subTopBase = mainGridTop + mainGridH + SUB_GAP
   const subGrids = activeSubs.map((_, i) => ({
     top: subTopBase + i * (SUB_H + SUB_GAP),
     height: SUB_H,
   }))
 
-  // ===== 主图系列（K线 + 叠加指标 MA/EMA/BOLL） =====
   const mainSeries: any[] = [
     {
       name: 'K线', type: 'candlestick', data: candlestick,
@@ -395,7 +574,9 @@ function buildOption() {
     ;[5, 10, 20, 60].forEach((p, i) => {
       mainSeries.push({
         name: `MA${p}`, type: 'line', data: calcMA(data, p),
-        lineStyle: { width: 1, color: colors[i] }, symbol: 'none', smooth: true,
+        lineStyle: { width: 1, color: colors[i] },
+        itemStyle: { color: colors[i] },
+        symbol: 'none', smooth: true,
       })
     })
     legendData.push('MA5', 'MA10', 'MA20', 'MA60')
@@ -405,7 +586,9 @@ function buildOption() {
     ;[6, 12, 26].forEach((p, i) => {
       mainSeries.push({
         name: `EMA${p}`, type: 'line', data: calcEMA(data, p),
-        lineStyle: { width: 1, color: colors[i], type: 'dashed' }, symbol: 'none', smooth: true,
+        lineStyle: { width: 1, color: colors[i], type: 'dashed' },
+        itemStyle: { color: colors[i] },
+        symbol: 'none', smooth: true,
       })
     })
     legendData.push('EMA6', 'EMA12', 'EMA26')
@@ -420,7 +603,6 @@ function buildOption() {
     legendData.push('BOLL上轨', 'BOLL中轨', 'BOLL下轨')
   }
 
-  // ===== 子图系列（每类指标独占一个 grid） =====
   const subSeries: any[] = []
   activeSubs.forEach((key, gi) => {
     const gridIdx = gi + 1
@@ -451,9 +633,9 @@ function buildOption() {
       case 'kdj': {
         const { k, d, j } = calcKDJ(data)
         subSeries.push(
-          { name: 'K', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: k, lineStyle: { width: 1, color: '#fdd835' }, symbol: 'none' },
-          { name: 'D', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: d, lineStyle: { width: 1, color: '#42a5f5' }, symbol: 'none' },
-          { name: 'J', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: j, lineStyle: { width: 1, color: '#ab47bc' }, symbol: 'none' },
+          { name: 'K', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: k, lineStyle: { width: 1, color: '#fdd835' }, itemStyle: { color: '#fdd835' }, symbol: 'none' },
+          { name: 'D', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: d, lineStyle: { width: 1, color: '#42a5f5' }, itemStyle: { color: '#42a5f5' }, symbol: 'none' },
+          { name: 'J', type: 'line', xAxisIndex: gridIdx, yAxisIndex: gridIdx, data: j, lineStyle: { width: 1, color: '#ab47bc' }, itemStyle: { color: '#ab47bc' }, symbol: 'none' },
         )
         legendData.push('K', 'D', 'J')
         break
@@ -509,43 +691,28 @@ function buildOption() {
     }
   })
 
-  // ===== 组装 option =====
   return {
     backgroundColor: '#fff',
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
     legend: { top: 2, left: 'center', height: LEGEND_H, data: legendData, type: 'scroll', itemWidth: 14 },
     grid: [
-      // Grid 0: 主图
       { left: Y_LABEL, right: RIGHT_PAD, top: mainGridTop, height: mainGridH, borderColor: '#e0e0e0', borderWidth: 0, backgroundColor: '#fafbfc' },
-      // Grid 1~N: 子图（每格带浅灰背景 + 上边框形成分隔线）
       ...subGrids.map((g) => ({
         left: Y_LABEL, right: RIGHT_PAD, top: g.top, height: g.height,
-        backgroundColor: '#fafbfc',
-        borderColor: '#ddd',
-        borderWidth: 1,
-        show: true,
+        backgroundColor: '#fafbfc', borderColor: '#ddd', borderWidth: 1, show: true,
       })),
     ],
     xAxis: [
-      // XAxis 0: 主图（隐藏日期标签）
       { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { show: false } },
-      // XAxis 1~N: 子图（仅最后一个子图显示日期标签）
       ...activeSubs.map((_, i) => ({
         type: 'category', data: dates, gridIndex: i + 1,
-        axisLabel: {
-          show: i === subCount - 1,
-          fontSize: 10,
-          color: '#666',
-          margin: 4,
-        },
+        axisLabel: { show: i === subCount - 1, fontSize: 10, color: '#666', margin: 4 },
         axisTick: { show: i === subCount - 1 },
         axisLine: { show: true, lineStyle: { color: '#ddd' } },
       })),
     ],
     yAxis: [
-      // YAxis 0: 主图
       { scale: true, gridIndex: 0, position: 'left', axisLabel: { fontSize: 10, color: '#666' }, splitLine: { lineStyle: { color: '#eee', type: 'dashed' } } },
-      // YAxis 1~N: 子图
       ...activeSubs.map((key, i) => {
         const base = {
           gridIndex: i + 1, position: 'left',
@@ -554,6 +721,7 @@ function buildOption() {
         }
         if (key === 'rsi') return { ...base, min: 0, max: 100 }
         if (key === 'wr') return { ...base, min: -100, max: 0 }
+        if (key === 'kdj') return { ...base, min: 0, max: 100 }
         return base
       }),
     ],
@@ -562,10 +730,8 @@ function buildOption() {
         type: 'slider',
         xAxisIndex: Array.from({ length: subCount + 1 }, (_, i) => i),
         start: 70, end: 100,
-        height: ZOOM_H - 2,
-        bottom: 2,
-        borderColor: '#ddd',
-        backgroundColor: '#f5f5f5',
+        height: ZOOM_H - 2, bottom: 2,
+        borderColor: '#ddd', backgroundColor: '#f5f5f5',
         fillerColor: 'rgba(64,158,255,0.15)',
         handleStyle: { color: '#409eff' },
         textStyle: { fontSize: 10 },
@@ -576,50 +742,91 @@ function buildOption() {
   }
 }
 
-function renderChart() {
-  console.log('🎨 renderChart called', {
-    hasDom: !!chartDom.value,
-    klineLength: chartStore.klineData.length,
-    activeIndicators: chartStore.activeIndicators,
+let renderScheduled = false
+let renderRetryTimer: number | null = null
+
+function scheduleRender() {
+  if (renderScheduled) return
+  renderScheduled = true
+  // 等待 Vue DOM 更新 + 浏览器布局完成
+  nextTick(() => {
+    setTimeout(() => {
+      renderScheduled = false
+      renderChart()
+    }, 150)
   })
-  
-  if (!chartDom.value) {
-    console.log(' renderChart: no chartDom')
+}
+
+function renderChart(retryCount = 0) {
+  // 清理之前的重试定时器
+  if (renderRetryTimer) {
+    clearTimeout(renderRetryTimer)
+    renderRetryTimer = null
+  }
+
+  console.log(`[renderChart] 开始渲染, retryCount=${retryCount}, loading=${chartStore.loading}, isMinute=${isMinuteChart.value}`)
+
+  if (chartStore.loading) {
+    console.log('[renderChart] 数据加载中，跳过渲染')
+    return
+  }
+  if (isMinuteChart.value && chartStore.minuteData.length === 0) {
+    console.log('[renderChart] 分时数据为空，跳过渲染')
+    return
+  }
+  if (!isMinuteChart.value && chartStore.klineData.length === 0) {
+    console.log('[renderChart] K线数据为空，跳过渲染')
     return
   }
 
-  // 容器高度 = 图例 + 主图 + 子图区 + 滑块 + 底部留白
+  if (!chartDom.value) {
+    console.log('[renderChart] chartDom 未挂载')
+    // DOM 还没挂载，稍后重试（最多 15 次，每次 100ms）
+    if (retryCount < 15) {
+      renderRetryTimer = window.setTimeout(() => {
+        renderChart(retryCount + 1)
+      }, 100)
+    }
+    return
+  }
+
+  // 检查容器是否有实际尺寸（v-show 隐藏时尺寸为 0）
+  const width = chartDom.value.offsetWidth
+  const height = chartDom.value.offsetHeight
+  console.log(`[renderChart] chartDom 尺寸: ${width}x${height}`)
+
+  if (width === 0) {
+    console.log('[renderChart] 容器宽度为 0，等待可见')
+    // 容器还不可见，等待可见后再渲染
+    if (retryCount < 15) {
+      renderRetryTimer = window.setTimeout(() => {
+        renderChart(retryCount + 1)
+      }, 100)
+    }
+    return
+  }
+
+  const isMinute = isMinuteChart.value
   const subCount = chartStore.activeIndicators.filter((i: string) =>
     ['vol', 'macd', 'kdj', 'rsi', 'obv', 'wr', 'dmi', 'cci'].includes(i)
   ).length
-  const TOTAL_H = 32 + 280 + subCount * (100 + 16) + 22 + 4
+
+  const TOTAL_H = isMinute ? 360 : (32 + 280 + subCount * (100 + 16) + 22 + 4)
   chartDom.value.style.height = `${TOTAL_H}px`
 
-  const rect = chartDom.value.getBoundingClientRect()
-  console.log('📐 chartDom dimensions:', { width: rect.width, height: rect.height })
-  
-  if (rect.width === 0 || rect.height === 0) {
-    console.log(' renderChart: zero dimensions, retrying in 100ms...')
-    setTimeout(renderChart, 100)
+  const option = isMinute ? buildMinuteOption() : buildKlineOption()
+  if (!option) {
+    console.log('[renderChart] buildOption 返回 null')
     return
   }
 
-  const option = buildOption()
-  console.log('🔧 buildOption result:', { hasOption: !!option })
-  
-  if (option) {
-    // Dispose old chart and create new one
-    if (chart) {
-      chart.dispose()
-      chart = null
-    }
-    
-    console.log('📊 Creating new ECharts instance...')
-    chart = echarts.init(chartDom.value)
-    console.log('🎨 Setting chart option...')
-    chart.setOption(option)
-    
-    // Add click handler for K-line date selection
+  console.log(`[renderChart] 初始化 ECharts, 数据量: ${isMinute ? chartStore.minuteData.length : chartStore.klineData.length}`)
+
+  if (chart) { chart.dispose(); chart = null }
+  chart = echarts.init(chartDom.value)
+  chart.setOption(option)
+
+  if (!isMinute) {
     chart.off('click')
     chart.on('click', (params: any) => {
       if (params.dataIndex !== undefined && chartStore.klineData[params.dataIndex]) {
@@ -630,31 +837,32 @@ function renderChart() {
         }
       }
     })
-    
-    // Force resize after a tick
-    setTimeout(() => {
-      if (chart) {
-        chart.resize()
-        console.log('✅ Chart rendered and resized')
-      }
-    }, 50)
-  } else {
-    console.log('❌ renderChart: no option from buildOption')
   }
+
+  // 确保图表在容器尺寸变化时正确调整
+  setTimeout(() => { if (chart) chart.resize() }, 100)
+  console.log('[renderChart] 渲染完成')
 }
 
 const handleResize = () => { chart?.resize() }
 
+// 监听 loading 状态变化，数据加载完成后触发渲染
 watch(
-  [() => chartStore.klineData, () => chartStore.activeIndicators],
+  () => chartStore.loading,
+  async (val) => {
+    if (!val) {
+      // 等待 Vue DOM 更新完成后再渲染
+      await nextTick()
+      scheduleRender()
+    }
+  },
+)
+
+watch(
+  [() => chartStore.klineData, () => chartStore.minuteData, () => chartStore.activeIndicators],
   () => {
-    console.log(' watch triggered:', {
-      klineLength: chartStore.klineData.length,
-      indicators: chartStore.activeIndicators
-    })
-    nextTick(() => renderChart())
-    // Load chip data when indicator toggled on
-    if (chartStore.activeIndicators.includes('chip') && chartStore.currentCode) {
+    scheduleRender()
+    if (chartStore.activeIndicators.includes('chip') && chartStore.currentCode && !isMinuteChart.value) {
       loadChipData(chartStore.currentCode, selectedDate.value || undefined)
     }
   },
@@ -662,26 +870,32 @@ watch(
 )
 
 onMounted(() => {
-  console.log('🚀 ChartAnalysis onMounted')
   window.addEventListener('resize', handleResize)
   loadFromRoute()
-  nextTick(() => renderChart())
 })
 
 watch(() => route.query.code, (newCode) => {
-  console.log('🔄 route.query.code changed:', newCode)
   if (!newCode) return
   const type = route.query.type as string
   const name = route.query.name as string
   if (type === 'index') {
     chartStore.loadIndexKline(newCode as string, name || newCode as string)
   } else {
+    if (type === 'minute') {
+      chartStore.chartType = 'minute'
+    } else if (type === '5day') {
+      chartStore.chartType = '5day'
+    }
     loadStockData(newCode as string)
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  if (renderRetryTimer) {
+    clearTimeout(renderRetryTimer)
+    renderRetryTimer = null
+  }
   chart?.dispose()
   chart = null
   chipChart?.dispose()
@@ -695,19 +909,111 @@ onBeforeUnmount(() => {
 .page-title { font-size: 20px; font-weight: 700; color: #303133; margin: 0 0 6px 0; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
 .chart-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.chart-type-select { width: 100px; flex-shrink: 0; }
 .adjust-select { width: 120px; flex-shrink: 0; }
 .indicator-group { display: flex; flex-wrap: wrap; gap: 6px; }
 .chart-container { background: #fff; border-radius: 8px; border: 1px solid #e4e7ed; }
 .chart-body { padding: 16px 16px 0; }
-.chart-main-area { display: flex; gap: 16px; align-items: flex-start; }
+.chart-main-area { display: flex; gap: 16px; align-items: flex-start; flex: 1; min-width: 0; width: 100%; }
 .quote-bar { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; padding: 0 4px; }
 .quote-name { font-size: 16px; font-weight: 600; color: #303133; }
 .quote-code { font-size: 12px; color: #909399; }
 .quote-price { font-size: 20px; font-weight: 700; color: #303133; }
 .quote-change { font-size: 14px; font-weight: 500; }
 .adjust-tag { margin-left: auto; }
-.kline-chart { min-height: 460px; flex: 1; min-width: 0; }
+.kline-chart { min-height: 360px; flex: 1; min-width: 0; }
 .help-icon { font-size: 12px; color: #909399; margin-left: 2px; cursor: help; }
+
+// 图表布局
+.chart-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+// 分时模式：横向布局（图表 + 集合竞价）
+.chart-layout.minute-mode {
+  flex-direction: row;
+}
+
+// K线模式：纵向布局（图表 + 筹码分布）
+.chart-layout:not(.minute-mode) {
+  flex-direction: column;
+}
+
+// 图表主区域：必须占满宽度
+.chart-main-area {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+// 集合竞价面板
+.auction-panel {
+  width: 280px;
+  flex-shrink: 0;
+  padding: 12px;
+  background: #fafbfc;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+
+  .auction-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .auction-date {
+      font-size: 12px;
+      color: #909399;
+    }
+  }
+
+  .auction-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    .auction-metric {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #f0f0f0;
+
+      &:last-child {
+        border-bottom: none;
+      }
+
+      .metric-label {
+        font-size: 13px;
+        color: #909399;
+      }
+
+      .metric-value {
+        font-size: 15px;
+        font-weight: 600;
+        color: #303133;
+
+        &.price {
+          color: #ef5350;
+          font-size: 18px;
+        }
+      }
+    }
+  }
+}
 
 // 筹码分布面板样式
 .chip-panel {

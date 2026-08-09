@@ -7,8 +7,9 @@ from typing import List, Optional
 class FactorInfo(BaseModel):
     """因子信息"""
     name: str
-    description: str
-    category: str
+    description: str = ""
+    category: str = "其他"
+    formula: str = ""
 
 
 class FactorListResponse(BaseModel):

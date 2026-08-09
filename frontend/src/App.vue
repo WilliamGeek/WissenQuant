@@ -19,7 +19,9 @@
         <el-main class="app-main">
           <router-view v-slot="{ Component }">
             <transition name="fade" mode="out-in">
-              <component :is="Component" />
+              <KeepAlive :include="cachedViews">
+                <component :is="Component" />
+              </KeepAlive>
             </transition>
           </router-view>
         </el-main>
@@ -36,6 +38,17 @@ import AppSidebar from '@/components/common/AppSidebar.vue'
 
 const route = useRoute()
 const isLoginPage = computed(() => route.path === '/login')
+
+/** 需要缓存的组件名称列表（与 defineOptions name 保持一致） */
+const cachedViews = [
+  'Dashboard',
+  'StrategyGenerator',
+  'ChartAnalysis',
+  'Backtest',
+  'ModelTraining',
+  'ModelRepo',
+  'KronosPrediction',
+]
 </script>
 
 <style lang="scss">

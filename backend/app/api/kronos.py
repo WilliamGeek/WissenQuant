@@ -248,6 +248,7 @@ async def kronos_predict_stock(
     pred_len: int = Query(default=30, ge=1, le=120),
     temperature: float = Query(default=1.0, ge=0.1, le=5.0, alias="T"),
     top_p: float = Query(default=0.9, ge=0.0, le=1.0),
+    sample_count: int = Query(default=1, ge=1, le=5),
     freq: str = Query(default="daily"),
     adjust: str = Query(default="none", pattern="^(none|qfq|hfq)$", description="复权类型"),
 ):
@@ -287,7 +288,7 @@ async def kronos_predict_stock(
         "pred_len": pred_len,
         "T": temperature,
         "top_p": top_p,
-        "sample_count": 1,
+        "sample_count": sample_count,
         "freq": freq_map.get(freq, "D"),
     }
 

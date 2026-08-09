@@ -9,7 +9,7 @@ Write-Host "=== WissenQuant 后端启动 ===" -ForegroundColor Cyan
 Write-Host "工作目录: $BackendDir" -ForegroundColor Gray
 
 # Python 环境
-$PythonExe = "f:\uv\envs\qlib\Scripts\python.exe"
+$PythonExe = "F:\uv\envs\WissenQuant\Scripts\python.exe"
 if (-not (Test-Path $PythonExe)) {
     Write-Error "Python 解释器未找到: $PythonExe"
     exit 1

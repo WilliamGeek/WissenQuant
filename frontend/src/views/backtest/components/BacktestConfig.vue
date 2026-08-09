@@ -9,8 +9,16 @@
       label-position="top"
       size="default"
     >
-      <!-- 股票代码输入 -->
-      <el-form-item label="股票代码" prop="stock_code">
+      <!-- 模式切换 -->
+      <el-form-item label="回测模式">
+        <el-radio-group v-model="config.backtest_mode" @change="handleModeChange">
+          <el-radio-button value="single">单股回测</el-radio-button>
+          <el-radio-button value="all_a">全A选股回测</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+
+      <!-- 单股模式：股票代码输入 -->
+      <el-form-item v-if="config.backtest_mode === 'single'" label="股票代码" prop="stock_code">
         <div class="stock-row">
           <el-input
             v-model="config.stock_code"
@@ -29,6 +37,62 @@
           </el-button>
         </div>
       </el-form-item>
+
+      <!-- 全A模式：选股参数 -->
+      <template v-if="config.backtest_mode === 'all_a'">
+        <el-form-item label="选股数量">
+          <div class="help-row">
+            <el-input-number
+              v-model="config.top_n"
+              :min="1"
+              :max="50"
+              :step="1"
+              controls-position="right"
+              style="width: 100%"
+            />
+            <el-tooltip placement="right" :show-after="200" popper-class="backtest-tooltip-popper">
+              <template #content>
+                <div class="tooltip-body">
+                  <div class="tooltip-title">选股数量</div>
+                  <div class="tooltip-text">按动量排序，选择排名前N的股票构建组合。默认10只。</div>
+                </div>
+              </template>
+              <span class="help-icon">?</span>
+            </el-tooltip>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="调仓周期（交易日）">
+          <div class="help-row">
+            <el-input-number
+              v-model="config.rebalance_days"
+              :min="1"
+              :max="20"
+              :step="1"
+              controls-position="right"
+              style="width: 100%"
+            />
+            <el-tooltip placement="right" :show-after="200" popper-class="backtest-tooltip-popper">
+              <template #content>
+                <div class="tooltip-body">
+                  <div class="tooltip-title">调仓周期</div>
+                  <div class="tooltip-text">每隔N个交易日重新选股并调仓。默认5个交易日。</div>
+                </div>
+              </template>
+              <span class="help-icon">?</span>
+            </el-tooltip>
+          </div>
+        </el-form-item>
+
+        <el-button
+          type="primary"
+          :loading="allALoading"
+          @click="handleFetchAllA"
+          style="width: 100%; margin-bottom: 12px"
+        >
+          拉取全A股列表
+        </el-button>
+      </template>
 
       <!-- 日期选择 -->
       <el-form-item label="起始日期" prop="start_date">
@@ -71,8 +135,8 @@
         />
       </el-form-item>
 
-      <!-- 复权方式 -->
-      <el-form-item>
+      <!-- 复权方式（仅单股模式） -->
+      <el-form-item v-if="config.backtest_mode === 'single'">
         <template #label>
           <span>复权方式</span>
           <el-tooltip
@@ -265,6 +329,38 @@
         </el-tag>
       </div>
 
+      <!-- 全A模式数据状态 -->
+      <div v-if="config.backtest_mode === 'all_a' && allAReady" class="data-status">
+        <el-tag type="success" size="small">
+          已获取全A股列表 · {{ allAStockCount }} 只股票
+        </el-tag>
+      </div>
+
+      <!-- 回测进度 -->
+      <div v-if="backtestProgress.show" class="backtest-progress">
+        <el-progress
+          v-if="backtestProgress.status === 'completed'"
+          :percentage="100"
+          status="success"
+          :stroke-width="12"
+        />
+        <el-progress
+          v-else-if="backtestProgress.status === 'failed'"
+          :percentage="100"
+          status="exception"
+          :stroke-width="12"
+        />
+        <el-progress
+          v-else
+          :percentage="0"
+          status="warning"
+          :indeterminate="true"
+          :duration="1"
+          :stroke-width="12"
+        />
+        <div class="progress-text">{{ backtestProgress.message }}</div>
+      </div>
+
       <el-button
         type="primary"
         :loading="loading"
@@ -285,10 +381,11 @@ import { useBacktestStore } from '@/store/useBacktestStore'
 import { DEFAULT_BACKTEST_CONFIG, MODEL_TYPES, MODEL_DESCRIPTIONS } from '@/utils/constants'
 import { isValidStockCode, isValidDate } from '@/utils/validators'
 import { ElMessage } from 'element-plus'
-import type { BacktestConfig } from '@/api/backtest'
+import type { BacktestConfig, BacktestMode } from '@/api/backtest'
 import { getKronosKline } from '@/api/kronos'
 import { getRealtimeQuote as getStockQuote } from '@/api/stockData'
 import { getModelList, type TrainedModel } from '@/api/modelRepo'
+import { fetchAllAData } from '@/api/backtest'
 
 const emit = defineEmits<{
   executed: []
@@ -299,15 +396,26 @@ const formRef = ref<FormInstance>()
 
 const advancedOpen = ref<string[]>([])
 
+// 回测进度状态
+const backtestProgress = ref({
+  show: false,
+  status: '', // pending | running | completed | failed
+  message: '',
+})
+
 const config = reactive<BacktestConfig & {
+  backtest_mode: BacktestMode
   adjust: string
   model_id?: string
   slippage: number
   commission_rate: number
   commission_min: number
   stamp_duty_rate: number
+  top_n: number
+  rebalance_days: number
 }>({
   stock_code: '',
+  backtest_mode: 'single',
   start_date: DEFAULT_BACKTEST_CONFIG.start_date,
   end_date: DEFAULT_BACKTEST_CONFIG.end_date,
   initial_capital: DEFAULT_BACKTEST_CONFIG.initial_capital,
@@ -319,6 +427,8 @@ const config = reactive<BacktestConfig & {
   commission_rate: 0.00025,
   commission_min: 5,
   stamp_duty_rate: 0.0005,
+  top_n: 10,
+  rebalance_days: 5,
 })
 
 const today = new Date().toISOString().slice(0, 10)
@@ -326,6 +436,11 @@ const dataLoading = ref(false)
 const stockName = ref('')
 const dataPointCount = ref(0)
 const dataReady = ref(false)
+
+// 全A模式状态
+const allALoading = ref(false)
+const allAStockCount = ref(0)
+const allAReady = ref(false)
 
 // 已训练模型列表
 const trainedModels = ref<TrainedModel[]>([])
@@ -349,14 +464,15 @@ const canFetchData = computed(() => {
 })
 
 const isValid = computed(() => {
-  return (
-    isValidStockCode(config.stock_code) &&
-    isValidDate(config.start_date) &&
-    isValidDate(config.end_date) &&
-    (config.initial_capital ?? 0) > 0 &&
-    config.start_date < config.end_date &&
-    dataReady.value
-  )
+  const dateValid = isValidDate(config.start_date) && isValidDate(config.end_date) && config.start_date < config.end_date
+  const capitalValid = (config.initial_capital ?? 0) > 0
+
+  if (config.backtest_mode === 'single') {
+    return isValidStockCode(config.stock_code) && dateValid && capitalValid && dataReady.value
+  } else {
+    // 全A模式：不需要股票代码，但需要已拉取全A列表
+    return dateValid && capitalValid && allAReady.value
+  }
 })
 
 // 日期快捷选项
@@ -380,7 +496,21 @@ const rules: FormRules = {
   ],
 }
 
-// 拉取数据（复用 Kronos 模块的K线数据接口）
+// 模式切换
+function handleModeChange(mode: BacktestMode) {
+  if (mode === 'single') {
+    // 切换到单股模式，重置全A状态
+    allAReady.value = false
+    allAStockCount.value = 0
+  } else {
+    // 切换到全A模式，重置单股状态
+    dataReady.value = false
+    dataPointCount.value = 0
+    stockName.value = ''
+  }
+}
+
+// 拉取单股数据（复用 Kronos 模块的K线数据接口）
 async function handleFetchData() {
   if (!canFetchData.value) return
   dataLoading.value = true
@@ -412,30 +542,83 @@ async function handleFetchData() {
   }
 }
 
+// 拉取全A股列表
+async function handleFetchAllA() {
+  allALoading.value = true
+  try {
+    const result = await fetchAllAData({
+      start_date: config.start_date,
+      end_date: config.end_date,
+    })
+    allAStockCount.value = result.stock_count
+    allAReady.value = true
+    ElMessage.success(`已获取全A股列表，共 ${result.stock_count} 只股票`)
+  } catch (e: any) {
+    ElMessage.error(e.message || '拉取全A股列表失败')
+    allAReady.value = false
+  } finally {
+    allALoading.value = false
+  }
+}
+
 // 开始回测
 async function handleRun() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
 
+  // 显示进度
+  backtestProgress.value = {
+    show: true,
+    status: 'pending',
+    message: '提交回测任务...',
+  }
+
   try {
-    await backtestStore.execute({
-      stock_code: config.stock_code,
-      start_date: config.start_date,
-      end_date: config.end_date,
-      initial_capital: config.initial_capital,
-      strategy_code: config.strategy_code || undefined,
-      model_type: config.model_type || undefined,
-      model_id: config.model_id || undefined,
-      adjust: config.adjust,
-      slippage: config.slippage,
-      commission_rate: config.commission_rate,
-      commission_min: config.commission_min,
-      stamp_duty_rate: config.stamp_duty_rate,
-    })
+    // 更新进度为运行中
+    backtestProgress.value = {
+      show: true,
+      status: 'running',
+      message: '回测执行中...',
+    }
+
+    await backtestStore.execute(
+      {
+        stock_code: config.backtest_mode === 'single' ? config.stock_code : undefined,
+        backtest_mode: config.backtest_mode,
+        start_date: config.start_date,
+        end_date: config.end_date,
+        initial_capital: config.initial_capital,
+        strategy_code: config.strategy_code || undefined,
+        model_type: config.model_type || undefined,
+        model_id: config.model_id || undefined,
+        adjust: config.adjust,
+        slippage: config.slippage,
+        commission_rate: config.commission_rate,
+        commission_min: config.commission_min,
+        stamp_duty_rate: config.stamp_duty_rate,
+        top_n: config.top_n,
+        rebalance_days: config.rebalance_days,
+      },
+      (msg: string) => {
+        backtestProgress.value.message = msg
+      }
+    )
+
+    backtestProgress.value = {
+      show: true,
+      status: 'completed',
+      message: '回测完成！',
+    }
+
     ElMessage.success('回测完成')
     emit('executed')
-  } catch {
-    // 错误已在 API 拦截器中处理
+  } catch (e: any) {
+    backtestProgress.value = {
+      show: true,
+      status: 'failed',
+      message: e.message || '回测失败',
+    }
+    ElMessage.error(e.message || '回测失败')
   }
 }
 
@@ -481,6 +664,17 @@ onMounted(loadTrainedModels)
 
 .data-status {
   margin-bottom: 12px;
+}
+
+.backtest-progress {
+  margin-bottom: 12px;
+}
+
+.progress-text {
+  font-size: 12px;
+  color: #606266;
+  margin-top: 4px;
+  text-align: center;
 }
 
 .advanced-collapse {
